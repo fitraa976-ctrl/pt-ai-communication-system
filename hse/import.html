@@ -132,7 +132,7 @@
           const wb = new ExcelJS.Workbook();
           wb.creator = "PT AI Communication System";
 
-          const ws = wb.addWorksheet("Data Karyawan", { views: [{ state: "frozen", ySplit: 1 }] });
+          const ws = wb.addWorksheet("Data Karyawan", { views: [{ state: "frozen", ySplit: 1, topLeftCell: "A2", activeCell: "A2" }] });
           ws.columns = COLS.map(([key, title]) => ({ header: title, key, width: Math.max(14, title.length + 4) }));
           ws.getColumn("nik").numFmt = "@";
           ws.getColumn("phone").numFmt = "@";
