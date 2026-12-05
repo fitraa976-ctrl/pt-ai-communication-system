@@ -324,3 +324,7 @@ create policy "lampiran pengumuman diunggah hse" on storage.objects for insert t
   with check (bucket_id = 'announcement-files' and public.app_role() = 'hse');
 create policy "lampiran pengumuman dihapus hse" on storage.objects for delete to authenticated
   using (bucket_id = 'announcement-files' and public.app_role() = 'hse');
+
+-- Fungsi trigger tidak boleh dipanggil langsung lewat API
+revoke all on function public.guard_targets() from public, anon, authenticated;
+revoke all on function public.guard_published_announcement() from public, anon, authenticated;
