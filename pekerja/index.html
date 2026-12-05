@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inbox — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div>
+        <h1 id="hello">Inbox</h1>
+        <p>Pengumuman K3 yang ditujukan kepada Anda.</p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2>Pengumuman</h2>
+        <div class="empty">
+          <p><strong>Belum ada pengumuman untuk Anda.</strong></p>
+          <p class="small">Pengumuman baru dari tim HSE akan muncul di sini. Pengumuman berprioritas tinggi tampil paling atas.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Data saya</h2>
+        <dl class="kv" id="me"><dt>Memuat…</dt><dd></dd></dl>
+        <p class="small muted" style="margin-top:1rem">Ada data yang salah? Laporkan ke tim HSE.</p>
+      </section>
+    </div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDate } = App;
+      const me = await App.guard({ roles: ["employee"] });
+      if (!me) return;
+      App.renderShell(me, "pekerja/index.html");
+      document.getElementById("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
+
+      const { data: e, error } = await sb
+        .from("employees")
+        .select("nik, full_name, position, join_date, departments(name), areas(name), shifts(name, start_time, end_time)")
+        .eq("id", me.employee_id)
+        .maybeSingle();
+
+      const box = document.getElementById("me");
+      if (error || !e) {
+        box.innerHTML = `<dt>Data</dt><dd>Data karyawan belum tersedia. Hubungi tim HSE.</dd>`;
+        return;
+      }
+      const jam = e.shifts?.start_time ? ` (${e.shifts.start_time.slice(0, 5)}–${e.shifts.end_time.slice(0, 5)})` : "";
+      box.innerHTML = `
+        <dt>NIK</dt><dd class="nik">${esc(e.nik)}</dd>
+        <dt>Nama</dt><dd>${esc(e.full_name)}</dd>
+        <dt>Jabatan</dt><dd>${esc(e.position || "–")}</dd>
+        <dt>Department</dt><dd>${esc(e.departments?.name || "–")}</dd>
+        <dt>Area kerja</dt><dd>${esc(e.areas?.name || "–")}</dd>
+        <dt>Shift</dt><dd>${esc(e.shifts?.name || "–")}${esc(jam)}</dd>
+        <dt>Mulai bekerja</dt><dd>${fmtDate(e.join_date)}</dd>`;
+    })();
+  </script>
+</body>
+</html>

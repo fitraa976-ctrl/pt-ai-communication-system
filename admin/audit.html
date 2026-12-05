@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audit Log — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Audit log</h1>
+        <p>Catatan aktivitas penting. Tidak bisa diubah atau dihapus dari web.</p>
+      </div>
+    </div>
+
+    <div class="panel flush-mobile">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="Cari NIK pelaku atau akun" aria-label="Cari NIK">
+        <select id="f-action" aria-label="Saring aktivitas">
+          <option value="">Semua aktivitas</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Waktu</th><th>Pelaku</th><th>Aktivitas</th><th>Keterangan</th></tr></thead>
+          <tbody id="rows"><tr><td colspan="4" class="loading">Memuat…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="small muted" style="margin-top:.75rem">Menampilkan 300 aktivitas terbaru.</p>
+    </div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, ROLE_LABEL } = App;
+      const me = await App.guard({ roles: ["admin"] });
+      if (!me) return;
+      App.renderShell(me, "admin/audit.html");
+
+      const LABEL = {
+        login: "Masuk",
+        ganti_password: "Ganti password",
+        buat_akun: "Buat akun",
+        ubah_akun: "Ubah akun",
+        reset_password: "Reset password",
+        nonaktifkan_akun: "Nonaktifkan akun",
+        aktifkan_akun: "Aktifkan akun",
+      };
+
+      const { data, error } = await sb
+        .from("audit_logs")
+        .select("id, actor_nik, action, entity, entity_id, detail, created_at")
+        .order("created_at", { ascending: false })
+        .limit(300);
+
+      const rows = document.getElementById("rows");
+      if (error) {
+        rows.innerHTML = `<tr><td colspan="4"><div class="notice error">Audit log gagal dimuat. Muat ulang halaman.</div></td></tr>`;
+        return;
+      }
+
+      const actions = [...new Set(data.map((d) => d.action))];
+      document.getElementById("f-action").innerHTML += actions
+        .map((a) => `<option value="${esc(a)}">${esc(LABEL[a] || a)}</option>`).join("");
+
+      function describe(d) {
+        const x = d.detail || {};
+        const parts = [];
+        if (x.nik && x.nik !== d.actor_nik) parts.push(`Akun ${x.nik}`);
+        if (x.role) parts.push(`peran ${ROLE_LABEL[x.role] || x.role}`);
+        if (x.full_name) parts.push(`nama "${x.full_name}"`);
+        if ("employee_id" in x) parts.push(x.employee_id ? "ditautkan ke data karyawan" : "tautan karyawan dilepas");
+        return parts.join(", ") || "–";
+      }
+
+      function render() {
+        const q = document.getElementById("q").value.trim().toLowerCase();
+        const fa = document.getElementById("f-action").value;
+        const list = data.filter((d) => {
+          if (fa && d.action !== fa) return false;
+          if (q && !`${d.actor_nik} ${d.detail?.nik || ""}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        rows.innerHTML = list.length
+          ? list.map((d) => `<tr>
+              <td data-label="Waktu">${fmtDateTime(d.created_at)}</td>
+              <td data-label="Pelaku"><span class="nik">${esc(d.actor_nik || "Sistem")}</span></td>
+              <td data-label="Aktivitas">${esc(LABEL[d.action] || d.action)}</td>
+              <td data-label="Keterangan">${esc(describe(d))}</td>
+            </tr>`).join("")
+          : `<tr><td colspan="4" class="empty">Belum ada aktivitas yang tercatat.</td></tr>`;
+      }
+
+      document.getElementById("q").addEventListener("input", render);
+      document.getElementById("f-action").addEventListener("change", render);
+      render();
+    })();
+  </script>
+</body>
+</html>

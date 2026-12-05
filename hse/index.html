@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard HSE — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div>
+        <h1 id="hello">Dashboard HSE</h1>
+        <p>Ringkasan tenaga kerja yang menjadi penerima informasi K3.</p>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"><div class="loading">Memuat…</div></div>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2>Karyawan aktif per department</h2>
+        <div class="table-wrap">
+          <table class="data"><thead><tr><th>Department</th><th>Karyawan aktif</th><th>Sudah punya akun</th></tr></thead>
+          <tbody id="by-dept"></tbody></table>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Karyawan aktif per area</h2>
+        <div class="table-wrap">
+          <table class="data"><thead><tr><th>Area</th><th>Karyawan aktif</th><th>Shift terbanyak</th></tr></thead>
+          <tbody id="by-area"></tbody></table>
+        </div>
+      </section>
+    </div>
+
+    <div class="notice info" style="margin-top:1rem">
+      Modul Data Karyawan, Pengumuman, dan Monitoring Konfirmasi sedang dibangun dan akan muncul di menu ini.
+    </div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc } = App;
+      const me = await App.guard({ roles: ["hse"] });
+      if (!me) return;
+      App.renderShell(me, "hse/index.html");
+      document.getElementById("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
+
+      const [emp, prof] = await Promise.all([
+        sb.from("employees").select("id, status, departments(name), areas(name), shifts(name)"),
+        sb.from("profiles").select("employee_id, role, is_active"),
+      ]);
+      if (emp.error || prof.error) {
+        document.getElementById("stats").innerHTML = `<div class="notice error">Data gagal dimuat. Muat ulang halaman.</div>`;
+        return;
+      }
+
+      const active = emp.data.filter((e) => e.status === "Aktif");
+      const withAccount = new Set(prof.data.filter((p) => p.is_active && p.employee_id).map((p) => p.employee_id));
+      const workerAccounts = prof.data.filter((p) => p.role === "employee" && p.is_active).length;
+      const noAccount = active.filter((e) => !withAccount.has(e.id)).length;
+
+      document.getElementById("stats").innerHTML = `
+        <div class="stat"><b>${active.length}</b><span>Karyawan aktif</span></div>
+        <div class="stat"><b>${workerAccounts}</b><span>Akun pekerja aktif</span></div>
+        <div class="stat warn"><b>${noAccount}</b><span>Karyawan aktif belum punya akun</span></div>`;
+
+      function group(key) {
+        const m = new Map();
+        for (const e of active) {
+          const k = e[key]?.name || "Belum ditentukan";
+          if (!m.has(k)) m.set(k, []);
+          m.get(k).push(e);
+        }
+        return [...m.entries()].sort((a, b) => b[1].length - a[1].length);
+      }
+
+      document.getElementById("by-dept").innerHTML = group("departments").map(([name, list]) => `
+        <tr><td data-label="Department">${esc(name)}</td>
+        <td data-label="Karyawan aktif">${list.length}</td>
+        <td data-label="Sudah punya akun">${list.filter((e) => withAccount.has(e.id)).length}</td></tr>`).join("");
+
+      document.getElementById("by-area").innerHTML = group("areas").map(([name, list]) => {
+        const counts = {};
+        list.forEach((e) => { const s = e.shifts?.name || "–"; counts[s] = (counts[s] || 0) + 1; });
+        const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+        return `<tr><td data-label="Area">${esc(name)}</td>
+          <td data-label="Karyawan aktif">${list.length}</td>
+          <td data-label="Shift terbanyak">${esc(top[0])} (${top[1]})</td></tr>`;
+      }).join("");
+    })();
+  </script>
+</body>
+</html>

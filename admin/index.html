@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kelola Akun — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Kelola akun</h1>
+        <p>Buat akun, atur peran, reset password, dan nonaktifkan akun.</p>
+      </div>
+      <button class="btn" type="button" id="btn-add">Tambah akun</button>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="panel flush-mobile">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="Cari NIK atau nama" aria-label="Cari NIK atau nama">
+        <select id="f-role" aria-label="Saring peran">
+          <option value="">Semua peran</option>
+          <option value="admin">Administrator</option>
+          <option value="hse">HSE Team</option>
+          <option value="employee">Pekerja</option>
+        </select>
+        <select id="f-status" aria-label="Saring status">
+          <option value="">Semua status</option>
+          <option value="aktif">Aktif</option>
+          <option value="nonaktif">Nonaktif</option>
+          <option value="wajib">Belum ganti password</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr><th>NIK</th><th>Nama</th><th>Peran</th><th>Data karyawan</th><th>Status</th><th>Login terakhir</th><th>Aksi</th></tr>
+          </thead>
+          <tbody id="rows"><tr><td colspan="7" class="loading">Memuat akun…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- Dialog tambah / ubah akun -->
+  <dialog id="dlg-account" aria-labelledby="dlg-account-title">
+    <form method="dialog" id="form-account" novalidate>
+      <div class="dialog-head"><h2 id="dlg-account-title">Tambah akun</h2></div>
+      <div class="dialog-body">
+        <div id="acc-msg" class="notice error hidden" role="alert"></div>
+        <div class="field">
+          <label for="acc-role">Peran</label>
+          <select id="acc-role" required>
+            <option value="employee">Pekerja</option>
+            <option value="hse">HSE Team</option>
+            <option value="admin">Administrator</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="acc-emp">Data karyawan</label>
+          <select id="acc-emp"></select>
+          <div class="hint" id="acc-emp-hint">Wajib untuk Pekerja. NIK dan nama terisi otomatis dari data karyawan.</div>
+        </div>
+        <div class="field">
+          <label for="acc-nik">NIK (dipakai untuk login)</label>
+          <input id="acc-nik" type="text" autocomplete="off" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label for="acc-name">Nama lengkap</label>
+          <input id="acc-name" type="text" autocomplete="off" required>
+        </div>
+        <div class="field" id="acc-pw-field">
+          <label for="acc-pw">Password sementara</label>
+          <div class="input-row">
+            <input id="acc-pw" type="text" autocomplete="off" spellcheck="false" required>
+            <button class="btn secondary" type="button" id="acc-gen">Buat acak</button>
+          </div>
+          <div class="hint">Minimal 8 karakter. Pengguna wajib menggantinya saat login pertama.</div>
+        </div>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn secondary" type="button" data-close>Batal</button>
+        <button class="btn" type="submit" id="acc-save">Buat akun</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Dialog konfirmasi -->
+  <dialog id="dlg-confirm" aria-labelledby="dlg-confirm-title">
+    <div class="dialog-head"><h2 id="dlg-confirm-title"></h2></div>
+    <div class="dialog-body" id="dlg-confirm-body"></div>
+    <div class="dialog-foot">
+      <button class="btn secondary" type="button" data-close>Batal</button>
+      <button class="btn" type="button" id="dlg-confirm-ok"></button>
+    </div>
+  </dialog>
+
+  <!-- Dialog kredensial untuk diserahkan -->
+  <dialog id="dlg-cred" aria-labelledby="dlg-cred-title">
+    <div class="dialog-head"><h2 id="dlg-cred-title"></h2></div>
+    <div class="dialog-body">
+      <p>Serahkan data ini langsung ke pemilik akun. Password sementara tidak akan ditampilkan lagi.</p>
+      <div class="credential">
+        <dl>
+          <dt>Nama</dt><dd id="cred-name"></dd>
+          <dt>NIK</dt><dd id="cred-nik"></dd>
+          <dt>Password sementara</dt><dd id="cred-pw"></dd>
+        </dl>
+      </div>
+      <p class="small muted">Saat login pertama, pengguna diminta membuat password baru.</p>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn secondary" type="button" id="cred-copy">Salin teks</button>
+      <button class="btn" type="button" data-close>Selesai</button>
+    </div>
+  </dialog>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, toast, ROLE_LABEL, callAdmin, tempPassword } = App;
+      const me = await App.guard({ roles: ["admin"] });
+      if (!me) return;
+      App.renderShell(me, "admin/index.html");
+
+      let accounts = [];
+      let employees = [];
+      let editing = null; // akun yang sedang diubah (null = tambah baru)
+
+      const $ = (id) => document.getElementById(id);
+
+      // Tutup dialog lewat tombol [data-close]
+      document.querySelectorAll("dialog [data-close]").forEach((b) =>
+        b.addEventListener("click", () => b.closest("dialog").close())
+      );
+
+      async function load() {
+        const [acc, emp] = await Promise.all([
+          sb.from("profiles")
+            .select("id, nik, full_name, role, employee_id, is_active, must_change_password, last_login_at, created_at")
+            .order("role").order("nik"),
+          sb.from("employees")
+            .select("id, nik, full_name, position, status, departments(name), areas(name)")
+            .order("full_name"),
+        ]);
+        if (acc.error || emp.error) {
+          $("rows").innerHTML = `<tr><td colspan="7"><div class="notice error">Data gagal dimuat. Muat ulang halaman.</div></td></tr>`;
+          return;
+        }
+        accounts = acc.data;
+        employees = emp.data;
+        render();
+      }
+
+      function empById(id) {
+        return employees.find((e) => e.id === id);
+      }
+
+      function render() {
+        const total = accounts.length;
+        const aktif = accounts.filter((a) => a.is_active).length;
+        const wajib = accounts.filter((a) => a.is_active && a.must_change_password).length;
+        const tanpaAkun = employees.filter((e) => e.status === "Aktif" && !accounts.some((a) => a.employee_id === e.id)).length;
+        $("stats").innerHTML = `
+          <div class="stat"><b>${aktif}</b><span>Akun aktif dari ${total}</span></div>
+          <div class="stat bad"><b>${total - aktif}</b><span>Akun nonaktif</span></div>
+          <div class="stat warn"><b>${wajib}</b><span>Belum ganti password</span></div>
+          <div class="stat"><b>${tanpaAkun}</b><span>Karyawan aktif tanpa akun</span></div>`;
+
+        const q = $("q").value.trim().toLowerCase();
+        const fr = $("f-role").value;
+        const fs = $("f-status").value;
+        const list = accounts.filter((a) => {
+          if (q && !(a.nik.toLowerCase().includes(q) || a.full_name.toLowerCase().includes(q))) return false;
+          if (fr && a.role !== fr) return false;
+          if (fs === "aktif" && !a.is_active) return false;
+          if (fs === "nonaktif" && a.is_active) return false;
+          if (fs === "wajib" && !(a.is_active && a.must_change_password)) return false;
+          return true;
+        });
+
+        if (!list.length) {
+          $("rows").innerHTML = `<tr><td colspan="7" class="empty">Tidak ada akun yang cocok dengan pencarian.</td></tr>`;
+          return;
+        }
+
+        $("rows").innerHTML = list.map((a) => {
+          const e = empById(a.employee_id);
+          const empText = e
+            ? `<div>${esc(e.position || "")}<br><span class="muted small">${esc(e.departments?.name || "–")}, ${esc(e.areas?.name || "–")}</span></div>`
+            : `<span class="muted">Tidak ditautkan</span>`;
+          const status = !a.is_active
+            ? `<span class="badge red">Nonaktif</span>`
+            : a.must_change_password
+              ? `<span class="badge yellow">Belum ganti password</span>`
+              : `<span class="badge green">Aktif</span>`;
+          const self = a.id === me.id;
+          return `<tr class="${a.is_active ? "" : "inactive"}">
+            <td data-label="NIK"><span class="nik">${esc(a.nik)}</span></td>
+            <td data-label="Nama"><div>${esc(a.full_name)}${self ? ' <span class="badge grey">Anda</span>' : ""}</div></td>
+            <td data-label="Peran">${esc(ROLE_LABEL[a.role])}</td>
+            <td data-label="Data karyawan">${empText}</td>
+            <td data-label="Status"><div>${status}</div></td>
+            <td data-label="Login terakhir">${fmtDateTime(a.last_login_at)}</td>
+            <td class="actions-cell"><div class="actions">
+              <button class="btn secondary small" data-act="edit" data-id="${a.id}">Ubah</button>
+              <button class="btn secondary small" data-act="reset" data-id="${a.id}">Reset password</button>
+              ${self ? "" : a.is_active
+                ? `<button class="btn secondary small" data-act="off" data-id="${a.id}">Nonaktifkan</button>`
+                : `<button class="btn secondary small" data-act="on" data-id="${a.id}">Aktifkan</button>`}
+            </div></td>
+          </tr>`;
+        }).join("");
+      }
+
+      ["q", "f-role", "f-status"].forEach((id) => $(id).addEventListener("input", render));
+
+      // ---------- Dialog tambah / ubah ----------
+      function fillEmployeeOptions(currentEmpId) {
+        const used = new Set(accounts.filter((a) => a.employee_id && (!editing || a.id !== editing.id)).map((a) => a.employee_id));
+        const opts = employees
+          .filter((e) => !used.has(e.id) && (e.status === "Aktif" || e.id === currentEmpId))
+          .map((e) => `<option value="${e.id}">${esc(e.nik)} — ${esc(e.full_name)} (${esc(e.departments?.name || "tanpa department")})</option>`)
+          .join("");
+        $("acc-emp").innerHTML = `<option value="">Tidak ditautkan</option>` + opts;
+        $("acc-emp").value = currentEmpId ? String(currentEmpId) : "";
+      }
+
+      function syncRoleHint() {
+        const isEmp = $("acc-role").value === "employee";
+        $("acc-emp-hint").textContent = isEmp
+          ? "Wajib untuk Pekerja. NIK dan nama terisi otomatis dari data karyawan."
+          : "Boleh dikosongkan untuk akun HSE dan Administrator.";
+      }
+
+      function accErr(text) {
+        $("acc-msg").textContent = text;
+        $("acc-msg").classList.remove("hidden");
+      }
+
+      function openAccount(acc) {
+        editing = acc || null;
+        $("acc-msg").classList.add("hidden");
+        $("dlg-account-title").textContent = acc ? `Ubah akun ${acc.nik}` : "Tambah akun";
+        $("acc-save").textContent = acc ? "Simpan perubahan" : "Buat akun";
+        $("acc-role").value = acc ? acc.role : "employee";
+        fillEmployeeOptions(acc ? acc.employee_id : null);
+        $("acc-nik").value = acc ? acc.nik : "";
+        $("acc-nik").disabled = !!acc;
+        $("acc-name").value = acc ? acc.full_name : "";
+        $("acc-pw").value = acc ? "" : tempPassword();
+        $("acc-pw-field").classList.toggle("hidden", !!acc);
+        syncRoleHint();
+        $("dlg-account").showModal();
+      }
+
+      $("btn-add").addEventListener("click", () => openAccount(null));
+      $("acc-role").addEventListener("change", syncRoleHint);
+      $("acc-gen").addEventListener("click", () => ($("acc-pw").value = tempPassword()));
+      $("acc-emp").addEventListener("change", () => {
+        const e = empById(Number($("acc-emp").value));
+        if (e && !editing) {
+          $("acc-nik").value = e.nik;
+          $("acc-name").value = e.full_name;
+        } else if (e && editing) {
+          $("acc-name").value = e.full_name;
+        }
+      });
+
+      $("form-account").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const role = $("acc-role").value;
+        const employee_id = $("acc-emp").value ? Number($("acc-emp").value) : null;
+        const full_name = $("acc-name").value.trim();
+        const nik = $("acc-nik").value.trim();
+        const password = $("acc-pw").value;
+
+        if (role === "employee" && !employee_id) return accErr("Pilih data karyawan untuk akun Pekerja.");
+        if (!editing && !nik) return accErr("Isi NIK.");
+        if (!full_name) return accErr("Isi nama lengkap.");
+        if (!editing && password.length < 8) return accErr("Password sementara minimal 8 karakter.");
+
+        const btn = $("acc-save");
+        btn.disabled = true;
+        try {
+          if (editing) {
+            await callAdmin("update", { user_id: editing.id, role, employee_id, full_name });
+            $("dlg-account").close();
+            toast(`Akun ${editing.nik} diperbarui.`);
+          } else {
+            await callAdmin("create", { nik, full_name, role, employee_id, password });
+            $("dlg-account").close();
+            showCredential(`Akun ${nik} dibuat`, full_name, nik, password);
+          }
+          await load();
+        } catch (err) {
+          accErr(err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      // ---------- Kredensial ----------
+      function showCredential(title, name, nik, pw) {
+        $("dlg-cred-title").textContent = title;
+        $("cred-name").textContent = name;
+        $("cred-nik").textContent = nik;
+        $("cred-pw").textContent = pw;
+        $("dlg-cred").showModal();
+      }
+      $("cred-copy").addEventListener("click", async () => {
+        const text = `Akun PT AI Communication System\nNama: ${$("cred-name").textContent}\nNIK: ${$("cred-nik").textContent}\nPassword sementara: ${$("cred-pw").textContent}\nLink: ${location.origin}${location.pathname.replace(/admin\/.*$/, "")}\nGanti password saat login pertama.`;
+        try {
+          await navigator.clipboard.writeText(text);
+          toast("Teks disalin.");
+        } catch (_) {
+          toast("Gagal menyalin. Salin manual dari layar.", "error");
+        }
+      });
+
+      // ---------- Konfirmasi ----------
+      function confirmDialog({ title, body, okText, danger = false }) {
+        return new Promise((resolve) => {
+          $("dlg-confirm-title").textContent = title;
+          $("dlg-confirm-body").innerHTML = body;
+          const ok = $("dlg-confirm-ok");
+          ok.textContent = okText;
+          ok.className = "btn" + (danger ? " danger" : "");
+          const dlg = $("dlg-confirm");
+          const done = (v) => { dlg.close(); resolve(v); };
+          ok.onclick = () => done(true);
+          dlg.onclose = () => resolve(false);
+          dlg.showModal();
+        });
+      }
+
+      // ---------- Aksi pada baris ----------
+      $("rows").addEventListener("click", async (ev) => {
+        const b = ev.target.closest("button[data-act]");
+        if (!b) return;
+        const acc = accounts.find((a) => a.id === b.dataset.id);
+        if (!acc) return;
+
+        if (b.dataset.act === "edit") return openAccount(acc);
+
+        if (b.dataset.act === "reset") {
+          const pw = tempPassword();
+          const yes = await confirmDialog({
+            title: `Reset password ${acc.nik}?`,
+            body: `<p>${esc(acc.full_name)} akan mendapat password sementara baru dan wajib menggantinya saat login berikutnya.</p>`,
+            okText: "Reset password",
+          });
+          if (!yes) return;
+          try {
+            await callAdmin("reset_password", { user_id: acc.id, password: pw });
+            showCredential(`Password ${acc.nik} direset`, acc.full_name, acc.nik, pw);
+            await load();
+          } catch (err) {
+            toast(err.message, "error");
+          }
+        }
+
+        if (b.dataset.act === "off" || b.dataset.act === "on") {
+          const turnOn = b.dataset.act === "on";
+          const yes = await confirmDialog({
+            title: turnOn ? `Aktifkan akun ${acc.nik}?` : `Nonaktifkan akun ${acc.nik}?`,
+            body: turnOn
+              ? `<p>${esc(acc.full_name)} bisa login lagi dengan password terakhirnya.</p>`
+              : `<p>${esc(acc.full_name)} tidak bisa login dan tidak menerima informasi sampai akunnya diaktifkan lagi. Riwayat konfirmasinya tetap tersimpan.</p>`,
+            okText: turnOn ? "Aktifkan" : "Nonaktifkan",
+            danger: !turnOn,
+          });
+          if (!yes) return;
+          try {
+            await callAdmin("set_active", { user_id: acc.id, active: turnOn });
+            toast(turnOn ? `Akun ${acc.nik} diaktifkan.` : `Akun ${acc.nik} dinonaktifkan.`);
+            await load();
+          } catch (err) {
+            toast(err.message, "error");
+          }
+        }
+      });
+
+      await load();
+    })();
+  </script>
+</body>
+</html>

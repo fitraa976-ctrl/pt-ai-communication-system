@@ -1,0 +1,220 @@
+// =====================================================
+// Fungsi bersama semua halaman
+// =====================================================
+(function () {
+  const cfg = window.APP_CONFIG;
+  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: "ptai-auth" },
+  });
+
+  const ROLE_LABEL = { admin: "Administrator", hse: "HSE Team", employee: "Pekerja" };
+  const HOME = { admin: "admin/index.html", hse: "hse/index.html", employee: "pekerja/index.html" };
+
+  // Jalur ke folder utama situs (diisi tiap halaman lewat <body data-root="../">)
+  const root = () => document.body.dataset.root || "";
+
+  function go(path) {
+    window.location.href = root() + path;
+  }
+
+  function nikToEmail(nik) {
+    return `${String(nik).trim().toLowerCase()}@${cfg.emailDomain}`;
+  }
+
+  function esc(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function fmtDateTime(value) {
+    if (!value) return "–";
+    return new Date(value).toLocaleString("id-ID", {
+      timeZone: "Asia/Jakarta",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  function fmtDate(value) {
+    if (!value) return "–";
+    return new Date(value + "T00:00:00").toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+  }
+
+  function toast(message, type = "ok") {
+    let area = document.getElementById("toast-area");
+    if (!area) {
+      area = document.createElement("div");
+      area.id = "toast-area";
+      area.setAttribute("role", "status");
+      area.setAttribute("aria-live", "polite");
+      document.body.appendChild(area);
+    }
+    const el = document.createElement("div");
+    el.className = "toast" + (type === "error" ? " error" : "");
+    el.textContent = message;
+    area.appendChild(el);
+    setTimeout(() => el.remove(), type === "error" ? 6000 : 3500);
+  }
+
+  // Password sementara yang mudah dibacakan (tanpa huruf/angka yang mirip: 0/O, 1/l/I)
+  function tempPassword() {
+    const words = ["Aman", "Helm", "Rompi", "Sarung", "Sepatu", "Kacamata", "Masker", "Tangga", "Pagar", "Rambu"];
+    const arr = new Uint32Array(2);
+    crypto.getRandomValues(arr);
+    const word = words[arr[0] % words.length];
+    const num = String(arr[1] % 9000 + 1000);
+    return `${word}${num}!`;
+  }
+
+  async function currentProfile() {
+    const { data: sessionData } = await sb.auth.getSession();
+    const session = sessionData?.session;
+    if (!session) return { session: null, profile: null };
+    const { data: profile } = await sb
+      .from("profiles")
+      .select("id, nik, full_name, role, employee_id, is_active, must_change_password, last_login_at")
+      .eq("id", session.user.id)
+      .maybeSingle();
+    return { session, profile };
+  }
+
+  async function signOut(reason) {
+    await sb.auth.signOut();
+    go("index.html" + (reason ? `?pesan=${reason}` : ""));
+  }
+
+  // Penjaga halaman: cek login, status akun, wajib ganti password, dan peran
+  async function guard({ roles = null, allowMustChange = false } = {}) {
+    const { session, profile } = await currentProfile();
+    if (!session) {
+      go("index.html");
+      return null;
+    }
+    if (!profile) {
+      await signOut("tanpa-profil");
+      return null;
+    }
+    if (!profile.is_active) {
+      await signOut("nonaktif");
+      return null;
+    }
+    if (profile.must_change_password && !allowMustChange) {
+      go("ganti-password.html");
+      return null;
+    }
+    if (roles && !roles.includes(profile.role)) {
+      go(HOME[profile.role]);
+      return null;
+    }
+    return profile;
+  }
+
+  const NAV = {
+    admin: [
+      { href: "admin/index.html", label: "Kelola Akun" },
+      { href: "admin/audit.html", label: "Audit Log" },
+    ],
+    hse: [{ href: "hse/index.html", label: "Dashboard" }],
+    employee: [{ href: "pekerja/index.html", label: "Inbox" }],
+  };
+
+  const LOGO = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 3.8 9.3 9 10 5.2-.7 9-5 9-10V6l-9-4Z" fill="#0b6e4f"/><path d="M10.6 7h2.8v3.6H17v2.8h-3.6V17h-2.8v-3.6H7v-2.8h3.6V7Z" fill="#fff"/></svg>`;
+
+  // Bangun kepala halaman (logo, menu, akun)
+  function renderShell(profile, current) {
+    const links = (NAV[profile.role] || [])
+      .map(
+        (n) =>
+          `<a href="${root()}${n.href}"${n.href === current ? ' aria-current="page"' : ""}>${esc(n.label)}</a>`
+      )
+      .join("");
+
+    const header = document.createElement("header");
+    header.innerHTML = `
+      <div class="hazard"></div>
+      <div class="topbar">
+        <div class="topbar-inner">
+          <a class="brand" href="${root()}${HOME[profile.role]}">
+            <span class="brand-mark">${LOGO}</span>
+            <span class="brand-name">PT AI Communication<span>Komunikasi K3</span></span>
+          </a>
+          <div class="user-menu">
+            <button class="user-btn" type="button" aria-haspopup="true" aria-expanded="false">
+              <span>${esc(profile.full_name.split(" ")[0])}</span>
+              <span class="role">${esc(ROLE_LABEL[profile.role])}</span>
+            </button>
+            <div class="user-drop hidden" role="menu">
+              <div class="who">
+                <strong>${esc(profile.full_name)}</strong><br>
+                <span class="muted small">NIK ${esc(profile.nik)}, ${esc(ROLE_LABEL[profile.role])}</span>
+              </div>
+              <a role="menuitem" href="${root()}ganti-password.html">Ganti password</a>
+              <button role="menuitem" type="button" data-logout>Keluar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <nav class="nav" aria-label="Menu utama"><div class="nav-inner">${links}</div></nav>`;
+    document.body.prepend(header);
+
+    const btn = header.querySelector(".user-btn");
+    const drop = header.querySelector(".user-drop");
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = drop.classList.toggle("hidden") === false;
+      btn.setAttribute("aria-expanded", String(open));
+    });
+    document.addEventListener("click", () => {
+      drop.classList.add("hidden");
+      btn.setAttribute("aria-expanded", "false");
+    });
+    header.querySelector("[data-logout]").addEventListener("click", () => signOut("keluar"));
+  }
+
+  // Panggil Edge Function kelola akun; kembalikan pesan error yang jelas
+  async function callAdmin(action, payload = {}) {
+    const { data, error } = await sb.functions.invoke("admin-users", {
+      body: { action, ...payload },
+    });
+    if (error) {
+      let message = "Permintaan gagal. Periksa koneksi lalu coba lagi.";
+      try {
+        const body = await error.context.json();
+        if (body?.error) message = body.error;
+      } catch (_) { /* biarkan pesan umum */ }
+      throw new Error(message);
+    }
+    if (!data?.ok) throw new Error(data?.error || "Permintaan gagal.");
+    return data;
+  }
+
+  window.App = {
+    sb,
+    cfg,
+    ROLE_LABEL,
+    HOME,
+    go,
+    nikToEmail,
+    esc,
+    fmtDate,
+    fmtDateTime,
+    toast,
+    tempPassword,
+    currentProfile,
+    guard,
+    renderShell,
+    signOut,
+    callAdmin,
+  };
+})();
