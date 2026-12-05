@@ -32,7 +32,7 @@ Versi HTML ini menggantikan versi Laravel sebelumnya. Rancangan lengkap ada di d
 ## Status
 
 - [x] Tahap 1: Fondasi (login NIK, tiga peran, kelola akun, wajib ganti password, audit log)
-- [ ] Tahap 2: Data master (karyawan, department, area, shift, import Excel)
+- [x] Tahap 2: Data master (karyawan, department, area, shift, import Excel + ZIP foto)
 - [ ] Tahap 3: Pengumuman
 - [ ] Tahap 4: Portal pekerja
 - [ ] Tahap 5: Monitoring dan laporan

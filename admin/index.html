@@ -196,7 +196,7 @@
         $("rows").innerHTML = list.map((a) => {
           const e = empById(a.employee_id);
           const empText = e
-            ? `<div>${esc(e.position || "")}<br><span class="muted small">${esc(e.departments?.name || "–")}, ${esc(e.areas?.name || "–")}</span></div>`
+            ? `<div>${esc(e.position || "")}<br><span class="muted small">${esc(e.departments?.name || "–")}, ${esc(e.areas?.name || "–")}</span>${e.status === "Nonaktif" && a.is_active ? `<br><span class="badge red">Karyawan sudah nonaktif</span>` : ""}</div>`
             : `<span class="muted">Tidak ditautkan</span>`;
           const status = !a.is_active
             ? `<span class="badge red">Nonaktif</span>`

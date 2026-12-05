@@ -123,9 +123,14 @@
   const NAV = {
     admin: [
       { href: "admin/index.html", label: "Kelola Akun" },
+      { href: "hse/karyawan.html", label: "Data Karyawan" },
       { href: "admin/audit.html", label: "Audit Log" },
     ],
-    hse: [{ href: "hse/index.html", label: "Dashboard" }],
+    hse: [
+      { href: "hse/index.html", label: "Dashboard" },
+      { href: "hse/karyawan.html", label: "Data Karyawan" },
+      { href: "hse/master.html", label: "Master Data" },
+    ],
     employee: [{ href: "pekerja/index.html", label: "Inbox" }],
   };
 
@@ -152,7 +157,7 @@
           <div class="user-menu">
             <button class="user-btn" type="button" aria-haspopup="true" aria-expanded="false">
               <span>${esc(profile.full_name.split(" ")[0])}</span>
-              <span class="role">${esc(ROLE_LABEL[profile.role])}</span>
+              ${profile.full_name.split(" ")[0] === ROLE_LABEL[profile.role] ? "" : `<span class="role">${esc(ROLE_LABEL[profile.role])}</span>`}
             </button>
             <div class="user-drop hidden" role="menu">
               <div class="who">
@@ -199,7 +204,64 @@
     return data;
   }
 
+  // ---------- Foto karyawan (penyimpanan privat) ----------
+  const PHOTO_BUCKET = "employee-photos";
+
+  // Ubah gambar apa pun jadi JPEG maks. 600 px agar ringan dan seragam
+  function compressImage(file, maxSize = 600, quality = 0.85) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Foto gagal diproses."))), "image/jpeg", quality);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("File bukan gambar yang valid."));
+      };
+      img.src = url;
+    });
+  }
+
+  async function uploadEmployeePhoto(employeeId, file) {
+    const blob = await compressImage(file);
+    const path = `${employeeId}/foto.jpg`;
+    const { error } = await sb.storage.from(PHOTO_BUCKET).upload(path, blob, {
+      upsert: true,
+      contentType: "image/jpeg",
+      cacheControl: "60",
+    });
+    if (error) throw new Error("Foto gagal diunggah: " + error.message);
+    const { error: upErr } = await sb.from("employees").update({ photo_path: path }).eq("id", employeeId);
+    if (upErr) throw new Error("Foto terunggah tetapi gagal ditautkan: " + upErr.message);
+    return path;
+  }
+
+  // Link sementara (1 jam) untuk menampilkan foto privat
+  async function photoUrls(paths) {
+    const list = [...new Set(paths.filter(Boolean))];
+    if (!list.length) return {};
+    const { data } = await sb.storage.from(PHOTO_BUCKET).createSignedUrls(list, 3600);
+    const map = {};
+    (data || []).forEach((d) => { if (d.signedUrl) map[d.path] = d.signedUrl; });
+    return map;
+  }
+
+  function initials(name) {
+    return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  }
+
   window.App = {
+    compressImage,
+    uploadEmployeePhoto,
+    photoUrls,
+    initials,
     sb,
     cfg,
     ROLE_LABEL,

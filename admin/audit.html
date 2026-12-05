@@ -54,6 +54,18 @@
         reset_password: "Reset password",
         nonaktifkan_akun: "Nonaktifkan akun",
         aktifkan_akun: "Aktifkan akun",
+        tambah_karyawan: "Tambah karyawan",
+        ubah_karyawan: "Ubah data karyawan",
+        nonaktifkan_karyawan: "Nonaktifkan karyawan",
+        aktifkan_karyawan: "Aktifkan karyawan",
+        import_karyawan: "Import karyawan",
+        tambah_master: "Tambah master data",
+        ubah_master: "Ubah master data",
+      };
+      const KOLOM = {
+        nik: "NIK", full_name: "nama", email: "email", phone: "no HP", position: "jabatan",
+        department_id: "department", area_id: "area", shift_id: "shift", join_date: "tanggal masuk",
+        status: "status", certificate: "sertifikat", notes: "catatan",
       };
 
       const { data, error } = await sb
@@ -75,6 +87,15 @@
       function describe(d) {
         const x = d.detail || {};
         const parts = [];
+        if (d.entity === "karyawan") {
+          if (x.jumlah) return `${x.jumlah} karyawan diimpor dari Excel`;
+          const p = [`${x.nama || ""} (${x.nik || "–"})`];
+          if (Array.isArray(x.kolom)) p.push("kolom diubah: " + x.kolom.map((k) => KOLOM[k] || k).join(", "));
+          return p.join(", ");
+        }
+        if (["department", "area", "shift"].includes(d.entity)) {
+          return `${x.jenis || d.entity} "${x.nama}"${x.aktif === false ? " (nonaktif)" : ""}`;
+        }
         if (x.nik && x.nik !== d.actor_nik) parts.push(`Akun ${x.nik}`);
         if (x.role) parts.push(`peran ${ROLE_LABEL[x.role] || x.role}`);
         if (x.full_name) parts.push(`nama "${x.full_name}"`);

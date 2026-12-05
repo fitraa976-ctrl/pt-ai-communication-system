@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Master Data — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Master data</h1>
+        <p>Department, area kerja, dan shift yang dipakai untuk data karyawan dan target pengumuman.</p>
+      </div>
+      <button class="btn" type="button" id="btn-add">Tambah department</button>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Jenis master data">
+      <button role="tab" aria-selected="true" data-tab="departments">Department</button>
+      <button role="tab" aria-selected="false" data-tab="areas">Area kerja</button>
+      <button role="tab" aria-selected="false" data-tab="shifts">Shift</button>
+    </div>
+
+    <div class="panel flush-mobile">
+      <div class="table-wrap">
+        <table class="data">
+          <thead id="head"></thead>
+          <tbody id="rows"><tr><td class="loading">Memuat…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="small muted" style="margin-top:.75rem">Data yang dinonaktifkan tidak bisa dipilih untuk karyawan atau pengumuman baru, tetapi karyawan yang sudah memakainya tidak berubah.</p>
+    </div>
+  </main>
+
+  <dialog id="dlg" aria-labelledby="dlg-title">
+    <form id="form" novalidate>
+      <div class="dialog-head"><h2 id="dlg-title"></h2></div>
+      <div class="dialog-body">
+        <div id="msg" class="notice error hidden" role="alert"></div>
+        <div class="field">
+          <label for="f-name">Nama</label>
+          <input id="f-name" type="text" autocomplete="off" required>
+        </div>
+        <div class="form-grid" id="time-fields">
+          <div class="field">
+            <label for="f-start">Jam mulai</label>
+            <input id="f-start" type="time">
+          </div>
+          <div class="field">
+            <label for="f-end">Jam selesai</label>
+            <input id="f-end" type="time">
+          </div>
+        </div>
+        <div class="field">
+          <label for="f-desc">Keterangan</label>
+          <input id="f-desc" type="text" autocomplete="off">
+        </div>
+        <label class="check-row"><input type="checkbox" id="f-active"> Aktif</label>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn secondary" type="button" data-close>Batal</button>
+        <button class="btn" type="submit" id="save">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, toast } = App;
+      const me = await App.guard({ roles: ["hse"] });
+      if (!me) return;
+      App.renderShell(me, "hse/master.html");
+      const $ = (id) => document.getElementById(id);
+
+      const KIND = {
+        departments: { label: "department", title: "Department" },
+        areas: { label: "area kerja", title: "Area kerja" },
+        shifts: { label: "shift", title: "Shift" },
+      };
+      let tab = "departments";
+      let data = { departments: [], areas: [], shifts: [] };
+      let usage = {};
+      let editing = null;
+
+      document.querySelectorAll("dialog [data-close]").forEach((b) =>
+        b.addEventListener("click", () => b.closest("dialog").close())
+      );
+
+      async function load() {
+        const [d, a, s, e] = await Promise.all([
+          sb.from("departments").select("*").order("name"),
+          sb.from("areas").select("*").order("name"),
+          sb.from("shifts").select("*").order("start_time", { nullsFirst: false }),
+          sb.from("employees").select("department_id, area_id, shift_id, status").eq("status", "Aktif"),
+        ]);
+        if (d.error || a.error || s.error || e.error) {
+          $("rows").innerHTML = `<tr><td><div class="notice error">Data gagal dimuat. Muat ulang halaman.</div></td></tr>`;
+          return;
+        }
+        data = { departments: d.data, areas: a.data, shifts: s.data };
+        usage = { departments: {}, areas: {}, shifts: {} };
+        e.data.forEach((x) => {
+          usage.departments[x.department_id] = (usage.departments[x.department_id] || 0) + 1;
+          usage.areas[x.area_id] = (usage.areas[x.area_id] || 0) + 1;
+          usage.shifts[x.shift_id] = (usage.shifts[x.shift_id] || 0) + 1;
+        });
+        render();
+      }
+
+      function render() {
+        const isShift = tab === "shifts";
+        $("btn-add").textContent = `Tambah ${KIND[tab].label}`;
+        $("head").innerHTML = `<tr><th>Nama</th>${isShift ? "<th>Jam kerja</th>" : ""}<th>Keterangan</th><th>Karyawan aktif</th><th>Status</th><th>Aksi</th></tr>`;
+        const list = data[tab];
+        if (!list.length) {
+          $("rows").innerHTML = `<tr><td colspan="6" class="empty">Belum ada ${KIND[tab].label}. Tambahkan yang pertama.</td></tr>`;
+          return;
+        }
+        $("rows").innerHTML = list.map((x) => `<tr class="${x.is_active ? "" : "inactive"}">
+          <td data-label="Nama"><strong>${esc(x.name)}</strong></td>
+          ${isShift ? `<td data-label="Jam kerja">${x.start_time ? `${x.start_time.slice(0, 5)}–${x.end_time ? x.end_time.slice(0, 5) : "?"}` : "–"}</td>` : ""}
+          <td data-label="Keterangan">${esc(x.description || "–")}</td>
+          <td data-label="Karyawan aktif">${usage[tab][x.id] || 0}</td>
+          <td data-label="Status"><div>${x.is_active ? `<span class="badge green">Aktif</span>` : `<span class="badge grey">Nonaktif</span>`}</div></td>
+          <td class="actions-cell"><div class="actions"><button class="btn secondary small" data-edit="${x.id}">Ubah</button></div></td>
+        </tr>`).join("");
+      }
+
+      document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+        tab = b.dataset.tab;
+        document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+        render();
+      }));
+
+      function err(t) { $("msg").textContent = t; $("msg").classList.remove("hidden"); }
+
+      function open(item) {
+        editing = item || null;
+        $("msg").classList.add("hidden");
+        $("dlg-title").textContent = item ? `Ubah ${KIND[tab].label}` : `Tambah ${KIND[tab].label}`;
+        $("f-name").value = item?.name || "";
+        $("f-desc").value = item?.description || "";
+        $("f-active").checked = item ? item.is_active : true;
+        $("time-fields").classList.toggle("hidden", tab !== "shifts");
+        $("f-start").value = item?.start_time?.slice(0, 5) || "";
+        $("f-end").value = item?.end_time?.slice(0, 5) || "";
+        $("dlg").showModal();
+      }
+
+      $("btn-add").addEventListener("click", () => open(null));
+      $("rows").addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-edit]");
+        if (b) open(data[tab].find((x) => x.id === Number(b.dataset.edit)));
+      });
+
+      $("form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const row = {
+          name: $("f-name").value.trim(),
+          description: $("f-desc").value.trim() || null,
+          is_active: $("f-active").checked,
+        };
+        if (tab === "shifts") {
+          row.start_time = $("f-start").value || null;
+          row.end_time = $("f-end").value || null;
+          if (!!row.start_time !== !!row.end_time) return err("Isi jam mulai dan jam selesai, atau kosongkan keduanya.");
+        }
+        if (!row.name) return err("Isi nama.");
+        const dupe = data[tab].find((x) => x.name.toLowerCase() === row.name.toLowerCase() && x.id !== editing?.id);
+        if (dupe) return err(`Nama "${row.name}" sudah ada.`);
+
+        if (editing && editing.is_active && !row.is_active && usage[tab][editing.id]) {
+          if (!confirm(`${usage[tab][editing.id]} karyawan aktif masih memakai ${editing.name}. Tetap nonaktifkan?`)) return;
+        }
+
+        $("save").disabled = true;
+        const q = editing
+          ? sb.from(tab).update(row).eq("id", editing.id)
+          : sb.from(tab).insert(row);
+        const { error } = await q;
+        $("save").disabled = false;
+        if (error) return err(/duplicate|unique/i.test(error.message) ? `Nama "${row.name}" sudah ada.` : "Gagal menyimpan: " + error.message);
+        $("dlg").close();
+        toast(editing ? `${row.name} disimpan.` : `${row.name} ditambahkan.`);
+        await load();
+      });
+
+      await load();
+    })();
+  </script>
+</body>
+</html>

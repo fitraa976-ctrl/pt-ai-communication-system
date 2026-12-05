@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Karyawan — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Data karyawan</h1>
+        <p id="subtitle">Daftar pekerja yang menjadi penerima informasi K3.</p>
+      </div>
+      <div class="actions" id="head-actions"></div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="panel flush-mobile">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="Cari NIK, nama, atau jabatan" aria-label="Cari karyawan">
+        <select id="f-dept" aria-label="Saring department"><option value="">Semua department</option></select>
+        <select id="f-area" aria-label="Saring area"><option value="">Semua area</option></select>
+        <select id="f-shift" aria-label="Saring shift"><option value="">Semua shift</option></select>
+        <select id="f-status" aria-label="Saring status">
+          <option value="Aktif">Karyawan aktif</option>
+          <option value="Nonaktif">Karyawan nonaktif</option>
+          <option value="">Semua status</option>
+        </select>
+      </div>
+      <p class="small muted" id="count" style="margin:0 0 .5rem"></p>
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr><th>Karyawan</th><th>Jabatan</th><th>Department</th><th>Area</th><th>Shift</th><th>Akun</th><th>Status</th><th class="col-actions">Aksi</th></tr>
+          </thead>
+          <tbody id="rows"><tr><td colspan="8" class="loading">Memuat data karyawan…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- Dialog tambah / ubah karyawan -->
+  <dialog id="dlg-emp" aria-labelledby="dlg-emp-title" style="width:min(640px, calc(100vw - 2rem))">
+    <form id="form-emp" novalidate>
+      <div class="dialog-head"><h2 id="dlg-emp-title">Tambah karyawan</h2></div>
+      <div class="dialog-body">
+        <div id="emp-msg" class="notice error hidden" role="alert"></div>
+
+        <div class="field">
+          <label for="emp-photo">Foto</label>
+          <div class="photo-field">
+            <span id="emp-photo-preview" class="avatar lg">?</span>
+            <div>
+              <input id="emp-photo" type="file" accept="image/jpeg,image/png,image/webp">
+              <div class="hint">JPG, PNG, atau WEBP. Foto diperkecil otomatis.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="emp-nik">NIK</label>
+            <input id="emp-nik" type="text" autocomplete="off" spellcheck="false" required>
+            <div class="hint">Juga dipakai untuk login. Huruf, angka, titik, atau strip.</div>
+          </div>
+          <div class="field">
+            <label for="emp-name">Nama lengkap</label>
+            <input id="emp-name" type="text" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="emp-pos">Jabatan</label>
+            <input id="emp-pos" type="text" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="emp-dept">Department</label>
+            <select id="emp-dept" required></select>
+          </div>
+          <div class="field">
+            <label for="emp-area">Area kerja</label>
+            <select id="emp-area" required></select>
+          </div>
+          <div class="field">
+            <label for="emp-shift">Shift</label>
+            <select id="emp-shift"></select>
+          </div>
+          <div class="field">
+            <label for="emp-join">Tanggal mulai bekerja</label>
+            <input id="emp-join" type="date">
+          </div>
+          <div class="field">
+            <label for="emp-phone">Nomor HP</label>
+            <input id="emp-phone" type="text" inputmode="tel" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="emp-email">Email</label>
+            <input id="emp-email" type="text" inputmode="email" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="emp-cert">Sertifikat K3</label>
+            <input id="emp-cert" type="text" autocomplete="off" placeholder="Contoh: AK3 Umum, Operator Forklift">
+          </div>
+        </div>
+        <div class="field">
+          <label for="emp-notes">Catatan</label>
+          <textarea id="emp-notes" rows="2"></textarea>
+        </div>
+        <div class="field" id="emp-status-field">
+          <label for="emp-status">Status</label>
+          <select id="emp-status">
+            <option value="Aktif">Aktif</option>
+            <option value="Nonaktif">Nonaktif (keluar, mutasi, atau cuti panjang)</option>
+          </select>
+          <div class="hint">Karyawan nonaktif tidak menerima pengumuman baru. Datanya tetap disimpan.</div>
+        </div>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn secondary" type="button" data-close>Batal</button>
+        <button class="btn" type="submit" id="emp-save">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, toast, initials } = App;
+      const me = await App.guard({ roles: ["hse", "admin"] });
+      if (!me) return;
+      App.renderShell(me, "hse/karyawan.html");
+      const canEdit = me.role === "hse";
+      const $ = (id) => document.getElementById(id);
+
+      if (canEdit) {
+        $("head-actions").innerHTML = `
+          <a class="btn secondary" href="import.html">Import dari Excel</a>
+          <button class="btn" type="button" id="btn-add">Tambah karyawan</button>`;
+      } else {
+        $("subtitle").textContent = "Tampilan baca saja. Perubahan data karyawan dilakukan oleh tim HSE.";
+        document.querySelector("th.col-actions").remove();
+      }
+
+      let employees = [], depts = [], areas = [], shifts = [], accounts = [], photos = {};
+      let editing = null;
+      let newPhoto = null;
+
+      document.querySelectorAll("dialog [data-close]").forEach((b) =>
+        b.addEventListener("click", () => b.closest("dialog").close())
+      );
+
+      async function load() {
+        const [e, d, a, s, p] = await Promise.all([
+          sb.from("employees").select("*").order("full_name"),
+          sb.from("departments").select("id, name, is_active").order("name"),
+          sb.from("areas").select("id, name, is_active").order("name"),
+          sb.from("shifts").select("id, name, start_time, end_time, is_active").order("name"),
+          sb.from("profiles").select("employee_id, nik, is_active"),
+        ]);
+        if (e.error || d.error || a.error || s.error) {
+          $("rows").innerHTML = `<tr><td colspan="8"><div class="notice error">Data gagal dimuat. Muat ulang halaman.</div></td></tr>`;
+          return;
+        }
+        employees = e.data; depts = d.data; areas = a.data; shifts = s.data; accounts = p.data || [];
+        fillFilters();
+        photos = await App.photoUrls(employees.map((x) => x.photo_path));
+        render();
+      }
+
+      const nameOf = (list, id) => list.find((x) => x.id === id)?.name || "–";
+
+      function fillFilters() {
+        const keep = { d: $("f-dept").value, a: $("f-area").value, s: $("f-shift").value };
+        $("f-dept").innerHTML = `<option value="">Semua department</option>` + depts.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+        $("f-area").innerHTML = `<option value="">Semua area</option>` + areas.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+        $("f-shift").innerHTML = `<option value="">Semua shift</option>` + shifts.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+        $("f-dept").value = keep.d; $("f-area").value = keep.a; $("f-shift").value = keep.s;
+      }
+
+      function avatar(emp) {
+        const url = photos[emp.photo_path];
+        return url
+          ? `<img class="avatar" src="${esc(url)}" alt="">`
+          : `<span class="avatar" aria-hidden="true">${esc(initials(emp.full_name))}</span>`;
+      }
+
+      function render() {
+        const active = employees.filter((x) => x.status === "Aktif");
+        const withAcc = new Set(accounts.filter((x) => x.is_active).map((x) => x.employee_id));
+        $("stats").innerHTML = `
+          <div class="stat"><b>${active.length}</b><span>Karyawan aktif</span></div>
+          <div class="stat"><b>${employees.length - active.length}</b><span>Karyawan nonaktif</span></div>
+          <div class="stat warn"><b>${active.filter((x) => !withAcc.has(x.id)).length}</b><span>Aktif tanpa akun login</span></div>`;
+
+        const q = $("q").value.trim().toLowerCase();
+        const fd = Number($("f-dept").value) || null;
+        const fa = Number($("f-area").value) || null;
+        const fs = Number($("f-shift").value) || null;
+        const st = $("f-status").value;
+
+        const list = employees.filter((x) => {
+          if (st && x.status !== st) return false;
+          if (fd && x.department_id !== fd) return false;
+          if (fa && x.area_id !== fa) return false;
+          if (fs && x.shift_id !== fs) return false;
+          if (q && !`${x.nik} ${x.full_name} ${x.position || ""}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        $("count").textContent = `${list.length} dari ${employees.length} karyawan`;
+
+        if (!list.length) {
+          $("rows").innerHTML = `<tr><td colspan="8" class="empty">${employees.length
+            ? "Tidak ada karyawan yang cocok dengan saringan."
+            : "Belum ada data karyawan. Tambahkan satu per satu atau import dari Excel."}</td></tr>`;
+          return;
+        }
+
+        $("rows").innerHTML = list.map((x) => {
+          const acc = accounts.find((a) => a.employee_id === x.id);
+          const accBadge = !acc
+            ? `<span class="badge grey">Belum ada</span>`
+            : acc.is_active ? `<span class="badge blue">Ada</span>` : `<span class="badge red">Akun nonaktif</span>`;
+          const shift = shifts.find((s) => s.id === x.shift_id);
+          return `<tr class="${x.status === "Aktif" ? "" : "inactive"}">
+            <td data-label="Karyawan"><div class="person">${avatar(x)}<div><strong>${esc(x.full_name)}</strong><small class="nik">${esc(x.nik)}</small></div></div></td>
+            <td data-label="Jabatan">${esc(x.position || "–")}</td>
+            <td data-label="Department">${esc(nameOf(depts, x.department_id))}</td>
+            <td data-label="Area">${esc(nameOf(areas, x.area_id))}</td>
+            <td data-label="Shift">${esc(shift ? shift.name : "–")}</td>
+            <td data-label="Akun"><div>${accBadge}</div></td>
+            <td data-label="Status"><div>${x.status === "Aktif" ? `<span class="badge green">Aktif</span>` : `<span class="badge red">Nonaktif</span>`}</div></td>
+            ${canEdit ? `<td class="actions-cell"><div class="actions"><button class="btn secondary small" data-edit="${x.id}">Ubah</button></div></td>` : ""}
+          </tr>`;
+        }).join("");
+      }
+
+      ["q", "f-dept", "f-area", "f-shift", "f-status"].forEach((id) => $(id).addEventListener("input", render));
+
+      if (!canEdit) { await load(); return; }
+
+      // ---------- Formulir ----------
+      function options(list, selected, { optional = false } = {}) {
+        const usable = list.filter((x) => x.is_active || x.id === selected);
+        return (optional ? `<option value="">Belum ditentukan</option>` : `<option value="">Pilih…</option>`) +
+          usable.map((x) => `<option value="${x.id}">${esc(x.name)}${x.start_time ? ` (${x.start_time.slice(0, 5)}–${x.end_time.slice(0, 5)})` : ""}${x.is_active ? "" : " (nonaktif)"}</option>`).join("");
+      }
+
+      function setPreview(emp, fileUrl) {
+        const box = $("emp-photo-preview");
+        const url = fileUrl || (emp && photos[emp.photo_path]);
+        if (url) {
+          box.outerHTML = `<img id="emp-photo-preview" class="avatar lg" src="${esc(url)}" alt="Foto karyawan">`;
+        } else {
+          box.outerHTML = `<span id="emp-photo-preview" class="avatar lg">${esc(initials(emp?.full_name || $("emp-name").value || "?"))}</span>`;
+        }
+      }
+
+      function empErr(t) { $("emp-msg").textContent = t; $("emp-msg").classList.remove("hidden"); }
+
+      function openEmp(emp) {
+        editing = emp || null;
+        newPhoto = null;
+        $("emp-msg").classList.add("hidden");
+        $("dlg-emp-title").textContent = emp ? `Ubah data ${emp.full_name}` : "Tambah karyawan";
+        $("emp-nik").value = emp?.nik || "";
+        $("emp-name").value = emp?.full_name || "";
+        $("emp-pos").value = emp?.position || "";
+        $("emp-dept").innerHTML = options(depts, emp?.department_id);
+        $("emp-area").innerHTML = options(areas, emp?.area_id);
+        $("emp-shift").innerHTML = options(shifts, emp?.shift_id, { optional: true });
+        $("emp-dept").value = emp?.department_id || "";
+        $("emp-area").value = emp?.area_id || "";
+        $("emp-shift").value = emp?.shift_id || "";
+        $("emp-join").value = emp?.join_date || "";
+        $("emp-phone").value = emp?.phone || "";
+        $("emp-email").value = emp?.email || "";
+        $("emp-cert").value = emp?.certificate || "";
+        $("emp-notes").value = emp?.notes || "";
+        $("emp-status").value = emp?.status || "Aktif";
+        $("emp-status-field").classList.toggle("hidden", !emp);
+        $("emp-photo").value = "";
+        setPreview(emp);
+        $("dlg-emp").showModal();
+      }
+
+      $("btn-add").addEventListener("click", () => openEmp(null));
+      $("rows").addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-edit]");
+        if (b) openEmp(employees.find((x) => x.id === Number(b.dataset.edit)));
+      });
+
+      $("emp-photo").addEventListener("change", (ev) => {
+        const f = ev.target.files[0];
+        if (!f) { newPhoto = null; return setPreview(editing); }
+        if (!/^image\/(jpeg|png|webp)$/.test(f.type)) {
+          ev.target.value = "";
+          return empErr("Foto harus berformat JPG, PNG, atau WEBP.");
+        }
+        if (f.size > 10 * 1024 * 1024) {
+          ev.target.value = "";
+          return empErr("Ukuran foto maksimal 10 MB.");
+        }
+        newPhoto = f;
+        setPreview(editing, URL.createObjectURL(f));
+      });
+
+      $("form-emp").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const row = {
+          nik: $("emp-nik").value.trim(),
+          full_name: $("emp-name").value.trim(),
+          position: $("emp-pos").value.trim(),
+          department_id: Number($("emp-dept").value) || null,
+          area_id: Number($("emp-area").value) || null,
+          shift_id: Number($("emp-shift").value) || null,
+          join_date: $("emp-join").value || null,
+          phone: $("emp-phone").value.trim() || null,
+          email: $("emp-email").value.trim() || null,
+          certificate: $("emp-cert").value.trim() || null,
+          notes: $("emp-notes").value.trim() || null,
+        };
+        if (editing) row.status = $("emp-status").value;
+
+        if (!/^[A-Za-z0-9._-]{3,30}$/.test(row.nik)) return empErr("NIK harus 3–30 karakter: huruf, angka, titik, strip, atau garis bawah.");
+        if (!row.full_name) return empErr("Isi nama lengkap.");
+        if (!row.position) return empErr("Isi jabatan.");
+        if (!row.department_id) return empErr("Pilih department.");
+        if (!row.area_id) return empErr("Pilih area kerja.");
+        if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) return empErr("Format email tidak valid.");
+        const dupe = employees.find((x) => x.nik.toLowerCase() === row.nik.toLowerCase() && x.id !== editing?.id);
+        if (dupe) return empErr(`NIK ${row.nik} sudah dipakai ${dupe.full_name}.`);
+
+        const btn = $("emp-save");
+        btn.disabled = true;
+        btn.textContent = "Menyimpan…";
+        try {
+          let id = editing?.id;
+          if (editing) {
+            const { error } = await sb.from("employees").update(row).eq("id", id);
+            if (error) throw new Error(error.message);
+          } else {
+            const { data, error } = await sb.from("employees").insert(row).select("id").single();
+            if (error) throw new Error(error.message);
+            id = data.id;
+          }
+          if (newPhoto) await App.uploadEmployeePhoto(id, newPhoto);
+          $("dlg-emp").close();
+          toast(editing ? `Data ${row.full_name} disimpan.` : `${row.full_name} ditambahkan.`);
+          if (editing && editing.status === "Aktif" && row.status === "Nonaktif") {
+            const acc = accounts.find((a) => a.employee_id === id && a.is_active);
+            if (acc) toast(`Akun login ${acc.nik} masih aktif. Minta Administrator menonaktifkannya.`, "error");
+          }
+          await load();
+        } catch (err) {
+          empErr(/duplicate|unique/i.test(err.message) ? `NIK ${row.nik} sudah terdaftar.` : "Gagal menyimpan: " + err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Simpan";
+        }
+      });
+
+      await load();
+    })();
+  </script>
+</body>
+</html>

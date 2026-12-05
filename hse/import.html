@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Import Karyawan — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Import karyawan dari Excel</h1>
+        <p>Tambahkan banyak karyawan sekaligus. Data diperiksa dulu sebelum disimpan.</p>
+      </div>
+      <a class="btn secondary" href="karyawan.html">Kembali ke data karyawan</a>
+    </div>
+
+    <div class="steps">
+      <section class="step" id="step1">
+        <span class="step-no">1</span>
+        <div>
+          <h2>Unduh template</h2>
+          <p class="muted">Template berisi pilihan department, area, dan shift yang aktif saat ini, jadi isiannya tinggal dipilih dari daftar.</p>
+          <button class="btn secondary" type="button" id="btn-template">Unduh template Excel</button>
+        </div>
+      </section>
+
+      <section class="step" id="step2">
+        <span class="step-no">2</span>
+        <div>
+          <h2>Pilih file</h2>
+          <label class="file-pick">
+            <strong>File Excel data karyawan (wajib)</strong>
+            <input type="file" id="file-xlsx" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+            <span class="hint small muted" style="display:block;margin-top:.35rem">Format .xlsx, maksimal 2000 baris.</span>
+          </label>
+          <label class="file-pick">
+            <strong>File ZIP foto karyawan (boleh dilewati)</strong>
+            <input type="file" id="file-zip" accept=".zip,application/zip">
+            <span class="hint small muted" style="display:block;margin-top:.35rem">Nama setiap foto = NIK karyawan, contoh <b>100011.jpg</b>. Foto diletakkan langsung di dalam ZIP, tidak di dalam folder.</span>
+          </label>
+          <div id="read-msg" class="notice hidden" role="alert"></div>
+          <button class="btn" type="button" id="btn-check" disabled>Periksa data</button>
+        </div>
+      </section>
+
+      <section class="step locked" id="step3">
+        <span class="step-no">3</span>
+        <div>
+          <h2>Periksa hasil, lalu simpan</h2>
+          <p class="muted" id="step3-intro">Hasil pemeriksaan muncul setelah file dipilih dan diperiksa.</p>
+          <div id="preview"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/vendor/exceljs.min.js"></script>
+  <script src="../assets/js/vendor/jszip.min.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, toast } = App;
+      const me = await App.guard({ roles: ["hse"] });
+      if (!me) return;
+      App.renderShell(me, "hse/karyawan.html");
+      const $ = (id) => document.getElementById(id);
+
+      const MAX_ROWS = 2000;
+      const MAX_ZIP = 100 * 1024 * 1024;
+      const MAX_PHOTO = 10 * 1024 * 1024;
+
+      // Kolom template: [kunci, judul kolom, wajib]
+      const COLS = [
+        ["nik", "NIK", true],
+        ["full_name", "Nama Lengkap", true],
+        ["position", "Jabatan", true],
+        ["department", "Department", true],
+        ["area", "Area Kerja", true],
+        ["shift", "Shift", false],
+        ["join_date", "Tanggal Mulai Bekerja", false],
+        ["phone", "No HP", false],
+        ["email", "Email", false],
+        ["certificate", "Sertifikat K3", false],
+        ["notes", "Catatan", false],
+      ];
+      // Judul kolom lain yang juga dikenali
+      const ALIAS = {
+        nik: "nik", nomorindukkaryawan: "nik",
+        nama: "full_name", namalengkap: "full_name",
+        jabatan: "position", posisi: "position",
+        department: "department", departemen: "department", dept: "department",
+        area: "area", areakerja: "area", lokasi: "area",
+        shift: "shift",
+        tanggalmulaibekerja: "join_date", tanggalmasuk: "join_date", tglmasuk: "join_date", joindate: "join_date",
+        nohp: "phone", hp: "phone", telepon: "phone", nomorhp: "phone",
+        email: "email",
+        sertifikat: "certificate", sertifikatk3: "certificate",
+        catatan: "notes", keterangan: "notes",
+      };
+
+      let master = null;
+      let result = null; // hasil pemeriksaan
+
+      async function loadMaster() {
+        const [d, a, s, e] = await Promise.all([
+          sb.from("departments").select("id, name, is_active").order("name"),
+          sb.from("areas").select("id, name, is_active").order("name"),
+          sb.from("shifts").select("id, name, is_active").order("name"),
+          sb.from("employees").select("nik"),
+        ]);
+        if (d.error || a.error || s.error || e.error) throw new Error("Data master gagal dimuat.");
+        master = {
+          depts: d.data, areas: a.data, shifts: s.data,
+          existing: new Set(e.data.map((x) => x.nik.toLowerCase())),
+        };
+      }
+
+      // ---------- Langkah 1: template ----------
+      $("btn-template").addEventListener("click", async () => {
+        const btn = $("btn-template");
+        btn.disabled = true;
+        try {
+          await loadMaster();
+          const wb = new ExcelJS.Workbook();
+          wb.creator = "PT AI Communication System";
+
+          const ws = wb.addWorksheet("Data Karyawan", { views: [{ state: "frozen", ySplit: 1 }] });
+          ws.columns = COLS.map(([key, title]) => ({ header: title, key, width: Math.max(14, title.length + 4) }));
+          ws.getColumn("nik").numFmt = "@";
+          ws.getColumn("phone").numFmt = "@";
+          ws.getColumn("join_date").numFmt = "yyyy-mm-dd";
+          ws.getColumn("full_name").width = 28;
+          ws.getColumn("position").width = 22;
+          ws.getColumn("area").width = 24;
+          const head = ws.getRow(1);
+          head.font = { bold: true, color: { argb: "FFFFFFFF" } };
+          head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0B6E4F" } };
+          head.height = 22;
+          COLS.forEach(([, , req], i) => {
+            if (req) ws.getRow(1).getCell(i + 1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF08523B" } };
+          });
+
+          const opt = wb.addWorksheet("Pilihan");
+          const lists = {
+            Department: master.depts.filter((x) => x.is_active).map((x) => x.name),
+            "Area Kerja": master.areas.filter((x) => x.is_active).map((x) => x.name),
+            Shift: master.shifts.filter((x) => x.is_active).map((x) => x.name),
+          };
+          Object.entries(lists).forEach(([title, values], i) => {
+            const col = opt.getColumn(i + 1);
+            col.width = 28;
+            opt.getCell(1, i + 1).value = title;
+            opt.getCell(1, i + 1).font = { bold: true };
+            values.forEach((v, r) => (opt.getCell(r + 2, i + 1).value = v));
+          });
+          const range = (colLetter, n) => `Pilihan!$${colLetter}$2:$${colLetter}$${Math.max(2, n + 1)}`;
+          const addList = (letter, ref, required) => ws.dataValidations.add(`${letter}2:${letter}${MAX_ROWS + 1}`, {
+            type: "list", allowBlank: !required, formulae: [ref],
+            showErrorMessage: true, errorTitle: "Pilihan tidak dikenal", error: "Pilih dari daftar yang tersedia.",
+          });
+          addList("D", range("A", lists.Department.length), true);
+          addList("E", range("B", lists["Area Kerja"].length), true);
+          addList("F", range("C", lists.Shift.length), false);
+
+          const help = wb.addWorksheet("Petunjuk");
+          help.getColumn(1).width = 110;
+          [
+            "Cara mengisi template import karyawan",
+            "",
+            "1. Isi data mulai baris ke-2 di sheet \"Data Karyawan\". Satu baris = satu karyawan.",
+            "2. Kolom wajib: NIK, Nama Lengkap, Jabatan, Department, Area Kerja.",
+            "3. NIK juga dipakai untuk login: 3–30 karakter, hanya huruf, angka, titik, strip, atau garis bawah.",
+            "4. Department, Area Kerja, dan Shift dipilih dari daftar (sheet \"Pilihan\").",
+            "5. Tanggal Mulai Bekerja ditulis dengan format tahun-bulan-tanggal, contoh 2024-07-15.",
+            "6. NIK yang sudah terdaftar akan dilewati, tidak menimpa data lama.",
+            "7. Foto (opsional): kumpulkan di satu file ZIP, nama file = NIK, contoh 100011.jpg.",
+            "",
+            "Gunakan data contoh, bukan data pribadi pekerja asli, selama sistem masih tahap uji coba.",
+          ].forEach((line, i) => {
+            help.getCell(i + 1, 1).value = line;
+            if (i === 0) help.getCell(1, 1).font = { bold: true, size: 14 };
+          });
+
+          const buf = await wb.xlsx.writeBuffer();
+          const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = "template-import-karyawan.xlsx";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+          $("step1").classList.add("done");
+        } catch (err) {
+          toast("Template gagal dibuat: " + err.message, "error");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      // ---------- Langkah 2: baca file ----------
+      $("file-xlsx").addEventListener("change", () => {
+        $("btn-check").disabled = !$("file-xlsx").files.length;
+        $("read-msg").className = "notice hidden";
+      });
+
+      function readMsg(text, type = "error") {
+        $("read-msg").textContent = text;
+        $("read-msg").className = "notice " + type;
+      }
+
+      const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+      function cellValue(v) {
+        if (v === null || v === undefined) return "";
+        if (v instanceof Date) return v;
+        if (typeof v === "object") {
+          if (Array.isArray(v.richText)) return v.richText.map((t) => t.text).join("");
+          if ("result" in v) return cellValue(v.result);
+          if ("text" in v) return String(v.text);
+          if ("error" in v) return "";
+          return "";
+        }
+        if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(v);
+        return String(v);
+      }
+
+      function toISODate(v) {
+        if (v === "" || v === null || v === undefined) return { value: null };
+        const ok = (y, m, d) => {
+          const dt = new Date(Date.UTC(y, m - 1, d));
+          if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+          if (y < 1950 || y > 2100) return null;
+          return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        };
+        if (v instanceof Date) {
+          const r = ok(v.getUTCFullYear(), v.getUTCMonth() + 1, v.getUTCDate());
+          return r ? { value: r } : { error: true };
+        }
+        const s = String(v).trim();
+        if (/^\d+(\.\d+)?$/.test(s) && Number(s) > 10000 && Number(s) < 80000) {
+          const dt = new Date(Math.round((Number(s) - 25569) * 86400000));
+          const r = ok(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+          return r ? { value: r } : { error: true };
+        }
+        let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+        if (m) { const r = ok(+m[1], +m[2], +m[3]); return r ? { value: r } : { error: true }; }
+        m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+        if (m) { const r = ok(+m[3], +m[2], +m[1]); return r ? { value: r } : { error: true }; }
+        return { error: true };
+      }
+
+      async function readExcel(file) {
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(await file.arrayBuffer());
+        const ws = wb.getWorksheet("Data Karyawan") || wb.worksheets[0];
+        if (!ws) throw new Error("File Excel tidak berisi sheet.");
+
+        // Cari baris judul kolom (di antara 5 baris pertama)
+        let headerRow = 0, map = {};
+        for (let r = 1; r <= Math.min(5, ws.rowCount); r++) {
+          const m = {};
+          ws.getRow(r).eachCell((cell, c) => {
+            const key = ALIAS[norm(cellValue(cell.value))];
+            if (key && !(key in m)) m[key] = c;
+          });
+          if (m.nik && m.full_name) { headerRow = r; map = m; break; }
+        }
+        if (!headerRow) throw new Error("Judul kolom NIK dan Nama Lengkap tidak ditemukan. Gunakan template dari langkah 1.");
+        const missing = COLS.filter(([k, , req]) => req && !map[k]).map(([, t]) => t);
+        if (missing.length) throw new Error("Kolom wajib tidak ditemukan: " + missing.join(", ") + ".");
+
+        const rows = [];
+        for (let r = headerRow + 1; r <= ws.rowCount; r++) {
+          const row = ws.getRow(r);
+          const rec = { _row: r };
+          let filled = false;
+          for (const [k] of COLS) {
+            const v = map[k] ? cellValue(row.getCell(map[k]).value) : "";
+            rec[k] = v instanceof Date ? v : String(v).trim();
+            if (rec[k] !== "") filled = true;
+          }
+          if (filled) rows.push(rec);
+        }
+        return rows;
+      }
+
+      function detectImage(bytes) {
+        if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+        if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+        if (String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return "image/webp";
+        return null;
+      }
+
+      async function readZip(file) {
+        if (file.size > MAX_ZIP) throw new Error("File ZIP terlalu besar. Maksimal 100 MB.");
+        const zip = await JSZip.loadAsync(file);
+        const entries = Object.values(zip.files).filter((f) => !f.dir);
+        if (entries.length > MAX_ROWS) throw new Error("ZIP berisi terlalu banyak file. Maksimal 2000 foto.");
+        const byNik = {};
+        const ignored = [];
+        for (const f of entries) {
+          const name = f.name;
+          const base = name.split("/").pop();
+          if (name.startsWith("__MACOSX/") || base.startsWith(".")) continue;
+          if (name.includes("/")) { ignored.push(name); continue; }
+          const m = base.match(/^(.+)\.(jpe?g|png|webp)$/i);
+          if (!m) { ignored.push(name); continue; }
+          const key = m[1].trim().toLowerCase();
+          (byNik[key] = byNik[key] || []).push(f);
+        }
+        return { byNik, ignored };
+      }
+
+      $("btn-check").addEventListener("click", async () => {
+        const xlsx = $("file-xlsx").files[0];
+        const zipFile = $("file-zip").files[0];
+        if (!xlsx) return;
+        const btn = $("btn-check");
+        btn.disabled = true;
+        btn.textContent = "Memeriksa…";
+        $("read-msg").className = "notice hidden";
+        try {
+          await loadMaster();
+          const rows = await readExcel(xlsx);
+          if (!rows.length) throw new Error("Tidak ada baris data di bawah judul kolom.");
+          if (rows.length > MAX_ROWS) throw new Error(`File berisi ${rows.length} baris. Maksimal ${MAX_ROWS} baris sekali import.`);
+          const zip = zipFile ? await readZip(zipFile) : null;
+          result = await analyze(rows, zip);
+          $("step2").classList.add("done");
+          renderPreview();
+        } catch (err) {
+          readMsg(err.message);
+          result = null;
+          $("preview").innerHTML = "";
+          $("step3").classList.add("locked");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Periksa data";
+        }
+      });
+
+      // ---------- Pemeriksaan per baris ----------
+      async function analyze(rows, zip) {
+        const findActive = (list, name) => list.find((x) => x.name.toLowerCase() === name.toLowerCase());
+        const seen = new Set();
+        const out = [];
+        const nikInFile = new Set(rows.map((r) => String(r.nik).toLowerCase()).filter(Boolean));
+
+        for (const r of rows) {
+          const msgs = [];
+          let status = "READY";
+          const nik = String(r.nik || "").trim();
+          const key = nik.toLowerCase();
+
+          if (!nik) { msgs.push("NIK kosong."); status = "ERROR"; }
+          else if (!/^[A-Za-z0-9._-]{3,30}$/.test(nik)) { msgs.push("NIK harus 3–30 karakter: huruf, angka, titik, strip, atau garis bawah."); status = "ERROR"; }
+          else if (master.existing.has(key)) { msgs.push("NIK sudah terdaftar, baris dilewati."); status = "SKIPPED"; }
+          else if (seen.has(key)) { msgs.push("NIK muncul lebih dari sekali di file, baris ini dilewati."); status = "SKIPPED"; }
+          if (status === "READY") seen.add(key);
+
+          if (status !== "SKIPPED") {
+            if (!r.full_name) msgs.push("Nama Lengkap kosong.");
+            if (!r.position) msgs.push("Jabatan kosong.");
+            const dept = r.department ? findActive(master.depts, r.department) : null;
+            if (!r.department) msgs.push("Department kosong.");
+            else if (!dept) msgs.push(`Department "${r.department}" tidak ada di master data.`);
+            else if (!dept.is_active) msgs.push(`Department "${r.department}" sedang nonaktif.`);
+            const area = r.area ? findActive(master.areas, r.area) : null;
+            if (!r.area) msgs.push("Area Kerja kosong.");
+            else if (!area) msgs.push(`Area "${r.area}" tidak ada di master data.`);
+            else if (!area.is_active) msgs.push(`Area "${r.area}" sedang nonaktif.`);
+            const shift = r.shift ? findActive(master.shifts, r.shift) : null;
+            if (r.shift && !shift) msgs.push(`Shift "${r.shift}" tidak ada di master data.`);
+            else if (shift && !shift.is_active) msgs.push(`Shift "${r.shift}" sedang nonaktif.`);
+            const jd = toISODate(r.join_date);
+            if (jd.error) msgs.push("Tanggal Mulai Bekerja tidak dikenali. Gunakan format 2024-07-15.");
+            if (r.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) msgs.push("Format email tidak valid.");
+            if (String(r.full_name).length > 150) msgs.push("Nama terlalu panjang (maks. 150 karakter).");
+
+            if (msgs.length && status === "READY") { status = "ERROR"; seen.delete(key); }
+            r._clean = {
+              nik, full_name: r.full_name, position: r.position,
+              department_id: dept?.id || null, area_id: area?.id || null, shift_id: shift?.id || null,
+              join_date: jd.value || null, phone: r.phone || null, email: r.email || null,
+              certificate: r.certificate || null, notes: r.notes || null,
+            };
+          }
+
+          // Foto
+          let photo = { status: zip ? "MISSING" : "NONE" };
+          if (zip && key && zip.byNik[key]) {
+            const files = zip.byNik[key];
+            if (files.length > 1) photo = { status: "DUPLICATE", names: files.map((f) => f.name) };
+            else {
+              const bytes = await files[0].async("uint8array");
+              const type = detectImage(bytes);
+              if (!type) photo = { status: "INVALID", names: [files[0].name], reason: "bukan gambar JPG/PNG/WEBP" };
+              else if (bytes.length > MAX_PHOTO) photo = { status: "INVALID", names: [files[0].name], reason: "lebih dari 10 MB" };
+              else {
+                const blob = new Blob([bytes], { type });
+                photo = { status: "FOUND", names: [files[0].name], blob, url: URL.createObjectURL(blob) };
+              }
+            }
+          }
+
+          out.push({ ...r, status, msgs, photo });
+        }
+
+        const unmatched = zip ? Object.keys(zip.byNik).filter((k) => !nikInFile.has(k)).length : 0;
+        return { rows: out, zip: !!zip, unmatched, ignored: zip ? zip.ignored : [], filter: "all" };
+      }
+
+      // ---------- Langkah 3: pratinjau ----------
+      function renderPreview() {
+        const rows = result.rows;
+        const ready = rows.filter((r) => r.status === "READY");
+        const skipped = rows.filter((r) => r.status === "SKIPPED").length;
+        const errors = rows.filter((r) => r.status === "ERROR").length;
+        const ph = (s) => rows.filter((r) => r.status === "READY" && r.photo.status === s).length;
+
+        $("step3").classList.remove("locked");
+        $("step3-intro").textContent = errors
+          ? "Baris bermasalah tidak ikut disimpan. Perbaiki di Excel lalu periksa ulang, atau simpan dulu baris yang sudah siap."
+          : "Semua baris yang siap akan disimpan sekaligus.";
+
+        const photoStats = result.zip ? `
+          <div class="stats">
+            <div class="stat"><b>${ph("FOUND")}</b><span>Foto cocok</span></div>
+            <div class="stat warn"><b>${ph("MISSING")}</b><span>Tanpa foto</span></div>
+            <div class="stat bad"><b>${ph("INVALID") + ph("DUPLICATE")}</b><span>Foto tidak valid / ganda</span></div>
+            <div class="stat"><b>${result.unmatched}</b><span>Foto tanpa NIK cocok</span></div>
+          </div>
+          ${result.ignored.length ? `<div class="notice warn small">${result.ignored.length} file di ZIP diabaikan (di dalam folder atau bukan foto).</div>` : ""}` : "";
+
+        const show = rows.filter((r) => result.filter === "all" || (result.filter === "ready" ? r.status === "READY" : r.status !== "READY"));
+
+        $("preview").innerHTML = `
+          <div class="stats">
+            <div class="stat"><b>${ready.length}</b><span>Siap disimpan</span></div>
+            <div class="stat warn"><b>${skipped}</b><span>Dilewati (NIK sudah ada / ganda)</span></div>
+            <div class="stat bad"><b>${errors}</b><span>Perlu diperbaiki</span></div>
+            <div class="stat"><b>${rows.length}</b><span>Total baris di file</span></div>
+          </div>
+          ${photoStats}
+          <div class="tabs" role="tablist">
+            <button role="tab" data-f="all" aria-selected="${result.filter === "all"}">Semua (${rows.length})</button>
+            <button role="tab" data-f="ready" aria-selected="${result.filter === "ready"}">Siap (${ready.length})</button>
+            <button role="tab" data-f="issue" aria-selected="${result.filter === "issue"}">Bermasalah (${skipped + errors})</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Baris</th><th>Karyawan</th><th>Department</th><th>Area</th><th>Foto</th><th>Status</th><th>Keterangan</th></tr></thead>
+              <tbody>${show.map(rowHtml).join("") || `<tr><td colspan="7" class="empty">Tidak ada baris di kelompok ini.</td></tr>`}</tbody>
+            </table>
+          </div>
+          <div id="import-msg" class="notice hidden" role="status" style="margin-top:1rem"></div>
+          <div class="actions" style="margin-top:1rem">
+            <button class="btn" type="button" id="btn-import" ${ready.length ? "" : "disabled"}>Simpan ${ready.length} karyawan</button>
+          </div>`;
+
+        document.querySelectorAll("#preview [data-f]").forEach((b) =>
+          b.addEventListener("click", () => { result.filter = b.dataset.f; renderPreview(); })
+        );
+        $("btn-import").addEventListener("click", doImport);
+      }
+
+      function rowHtml(r) {
+        const st = {
+          READY: `<span class="badge green">Siap</span>`,
+          SKIPPED: `<span class="badge yellow">Dilewati</span>`,
+          ERROR: `<span class="badge red">Perlu diperbaiki</span>`,
+        }[r.status];
+        const p = r.photo;
+        const photo = {
+          NONE: `<span class="muted">–</span>`,
+          MISSING: `<span class="badge grey">Tidak ada</span>`,
+          FOUND: `<img class="avatar" src="${p.url}" alt="Foto ${esc(r.nik)}">`,
+          INVALID: `<span class="badge red" title="${esc((p.names || []).join(", "))}">Tidak valid</span>`,
+          DUPLICATE: `<span class="badge red" title="${esc((p.names || []).join(", "))}">Ganda</span>`,
+        }[p.status];
+        const notes = [...r.msgs];
+        if (p.status === "INVALID") notes.push(`Foto ${p.names.join(", ")} ${p.reason}.`);
+        if (p.status === "DUPLICATE") notes.push(`Lebih dari satu foto: ${p.names.join(", ")}.`);
+        return `<tr class="${r.status === "ERROR" ? "row-error" : r.status === "SKIPPED" ? "row-skip" : ""}">
+          <td data-label="Baris">${r._row}</td>
+          <td data-label="Karyawan"><div><strong>${esc(r.full_name || "(tanpa nama)")}</strong><br><span class="nik small">${esc(r.nik || "–")}</span></div></td>
+          <td data-label="Department">${esc(r.department || "–")}</td>
+          <td data-label="Area">${esc(r.area || "–")}</td>
+          <td data-label="Foto"><div>${photo}</div></td>
+          <td data-label="Status"><div>${st}</div></td>
+          <td data-label="Keterangan">${notes.length ? `<ul class="msg-list">${notes.map((m) => `<li>${esc(m)}</li>`).join("")}</ul>` : `<span class="muted">Siap disimpan</span>`}</td>
+        </tr>`;
+      }
+
+      // ---------- Simpan ----------
+      async function doImport() {
+        const ready = result.rows.filter((r) => r.status === "READY");
+        if (!ready.length) return;
+        const btn = $("btn-import");
+        const msg = $("import-msg");
+        btn.disabled = true;
+        btn.textContent = "Menyimpan data…";
+        msg.className = "notice info";
+        msg.textContent = `Menyimpan ${ready.length} karyawan…`;
+
+        const { data, error } = await sb.rpc("import_employees", { p_rows: ready.map((r) => r._clean) });
+        if (error) {
+          btn.disabled = false;
+          btn.textContent = `Simpan ${ready.length} karyawan`;
+          msg.className = "notice error";
+          msg.textContent = /duplicate|unique/i.test(error.message)
+            ? "Gagal: ada NIK yang baru saja didaftarkan orang lain. Klik Periksa data lagi, lalu simpan ulang. Tidak ada data yang tersimpan."
+            : "Gagal menyimpan. Tidak ada data yang tersimpan. " + error.message;
+          return;
+        }
+
+        // Unggah foto satu per satu
+        const idByNik = Object.fromEntries(data.map((e) => [e.nik.toLowerCase(), e.id]));
+        const withPhoto = ready.filter((r) => r.photo.status === "FOUND");
+        const failed = [];
+        for (let i = 0; i < withPhoto.length; i++) {
+          const r = withPhoto[i];
+          msg.textContent = `Data tersimpan. Mengunggah foto ${i + 1} dari ${withPhoto.length}…`;
+          try {
+            await App.uploadEmployeePhoto(idByNik[r.nik.toLowerCase()], r.photo.blob);
+          } catch (_) {
+            failed.push(r.nik);
+          }
+        }
+
+        msg.className = failed.length ? "notice warn" : "notice ok";
+        msg.innerHTML = `<strong>Import selesai.</strong> ${data.length} karyawan tersimpan` +
+          (withPhoto.length ? `, ${withPhoto.length - failed.length} foto terunggah` : "") + "." +
+          (failed.length ? ` Foto untuk NIK ${esc(failed.join(", "))} gagal diunggah; unggah ulang lewat tombol Ubah di data karyawan.` : "") +
+          ` <a href="karyawan.html">Lihat data karyawan</a>`;
+        btn.textContent = "Tersimpan";
+        $("step3").classList.add("done");
+        result.rows.forEach((r) => { if (r.status === "READY") { r.status = "SKIPPED"; r.msgs = ["Sudah disimpan."]; } });
+        toast(`${data.length} karyawan berhasil diimpor.`);
+      }
+    })();
+  </script>
+</body>
+</html>
