@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profil — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:760px">
+    <div class="page-head"><div><h1>Profil saya</h1><p>Data Anda di sistem. Ada yang salah? Laporkan ke tim HSE.</p></div></div>
+    <section class="panel">
+      <div class="person" style="margin-bottom:1rem" id="who"></div>
+      <dl class="kv" id="me"><dt>Memuat…</dt><dd></dd></dl>
+    </section>
+    <section class="panel">
+      <h2>Keamanan akun</h2>
+      <p class="muted">Ganti password secara berkala dan jangan bagikan kepada siapa pun, termasuk rekan kerja.</p>
+      <a class="btn secondary" href="../ganti-password.html">Ganti password</a>
+    </section>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDate, fmtDateTime, initials } = App;
+      const me = await App.guard({ roles: ["employee"] });
+      if (!me) return;
+      App.renderShell(me, "pekerja/profil.html");
+
+      const { data: e } = await sb
+        .from("employees")
+        .select("nik, full_name, position, join_date, certificate, photo_path, departments(name), areas(name), shifts(name, start_time, end_time)")
+        .eq("id", me.employee_id)
+        .maybeSingle();
+
+      const box = document.getElementById("me");
+      if (!e) {
+        box.innerHTML = `<dt>Data</dt><dd>Data karyawan belum tersedia. Hubungi tim HSE.</dd>`;
+        return;
+      }
+      const photos = await App.photoUrls([e.photo_path]);
+      const url = photos[e.photo_path];
+      document.getElementById("who").innerHTML = `${url ? `<img class="avatar lg" src="${esc(url)}" alt="">` : `<span class="avatar lg">${esc(initials(e.full_name))}</span>`}
+        <div><strong style="font-size:1.2rem">${esc(e.full_name)}</strong><small class="nik">NIK ${esc(e.nik)}</small></div>`;
+      const jam = e.shifts?.start_time ? ` (${e.shifts.start_time.slice(0, 5)}–${e.shifts.end_time.slice(0, 5)})` : "";
+      box.innerHTML = `
+        <dt>Jabatan</dt><dd>${esc(e.position || "–")}</dd>
+        <dt>Department</dt><dd>${esc(e.departments?.name || "–")}</dd>
+        <dt>Area kerja</dt><dd>${esc(e.areas?.name || "–")}</dd>
+        <dt>Shift</dt><dd>${esc(e.shifts?.name || "–")}${esc(jam)}</dd>
+        <dt>Mulai bekerja</dt><dd>${fmtDate(e.join_date)}</dd>
+        <dt>Sertifikat K3</dt><dd>${esc(e.certificate || "–")}</dd>
+        <dt>Login terakhir</dt><dd>${fmtDateTime(me.last_login_at)}</dd>`;
+    })();
+  </script>
+</body>
+</html>

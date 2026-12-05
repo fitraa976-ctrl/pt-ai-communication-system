@@ -57,7 +57,7 @@
           <label class="choice"><input type="radio" name="target_mode" value="group" checked><span><strong>Pilih kelompok</strong><small>Berdasarkan department, area, shift, atau orang tertentu.</small></span></label>
         </div>
         <div id="group-fields">
-          <p class="small muted">Dalam satu kelompok cukup salah satu cocok. Antar kelompok harus cocok semua. Contoh: Area Produksi B + Shift 3 = pekerja Area Produksi B yang masuk Shift 3.</p>
+          <p class="small muted">Dalam satu kelompok cukup salah satu cocok. Antar kelompok harus cocok semua. Contoh: Area Produksi B + Shift 3 = pekerja Area Produksi B yang masuk Shift 3. Karyawan yang akunnya HSE atau Administrator tidak dihitung sebagai penerima.</p>
           <div class="target-group"><h3>Department</h3><div class="check-list" id="t-dept"></div></div>
           <div class="target-group"><h3>Area kerja</h3><div class="check-list" id="t-area"></div></div>
           <div class="target-group"><h3>Shift</h3><div class="check-list" id="t-shift"></div></div>
@@ -135,15 +135,18 @@
       let pendingFiles = [];
       let selEmployees = [];
 
-      const [cats, emps, d, a, s] = await Promise.all([
+      const [cats, emps, d, a, s, staff] = await Promise.all([
         sb.from("categories").select("id, name, is_active").order("id"),
         sb.from("employees").select("id, nik, full_name, status, department_id, area_id, shift_id, position").order("full_name"),
         sb.from("departments").select("id, name, is_active").order("name"),
         sb.from("areas").select("id, name, is_active").order("name"),
         sb.from("shifts").select("id, name, is_active").order("name"),
+        sb.from("profiles").select("employee_id, role").in("role", ["hse", "admin"]),
       ]);
       const master = { depts: d.data || [], areas: a.data || [], shifts: s.data || [] };
-      const employees = emps.data || [];
+      // Karyawan yang akunnya HSE/Admin adalah pengirim, bukan penerima (sama dengan aturan di database)
+      const staffIds = new Set((staff.data || []).map((x) => x.employee_id).filter(Boolean));
+      const employees = (emps.data || []).filter((e) => !staffIds.has(e.id));
 
       if (id) {
         const [x, sec, tg, att] = await Promise.all([

@@ -133,7 +133,11 @@
       { href: "hse/karyawan.html", label: "Data Karyawan" },
       { href: "hse/master.html", label: "Master Data" },
     ],
-    employee: [{ href: "pekerja/index.html", label: "Inbox" }],
+    employee: [
+      { href: "pekerja/index.html", label: "Inbox", badge: true },
+      { href: "pekerja/riwayat.html", label: "Riwayat" },
+      { href: "pekerja/profil.html", label: "Profil" },
+    ],
   };
 
   const LOGO = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 3.8 9.3 9 10 5.2-.7 9-5 9-10V6l-9-4Z" fill="#0b6e4f"/><path d="M10.6 7h2.8v3.6H17v2.8h-3.6V17h-2.8v-3.6H7v-2.8h3.6V7Z" fill="#fff"/></svg>`;
@@ -143,7 +147,7 @@
     const links = (NAV[profile.role] || [])
       .map(
         (n) =>
-          `<a href="${root()}${n.href}"${n.href === current ? ' aria-current="page"' : ""}>${esc(n.label)}</a>`
+          `<a href="${root()}${n.href}"${n.href === current ? ' aria-current="page"' : ""}>${esc(n.label)}${n.badge ? ' <span class="nav-badge hidden" data-inbox-badge></span>' : ""}</a>`
       )
       .join("");
 
@@ -187,6 +191,29 @@
       btn.setAttribute("aria-expanded", "false");
     });
     header.querySelector("[data-logout]").addEventListener("click", () => signOut("keluar"));
+    if (profile.role === "employee") refreshInboxBadge();
+  }
+
+  // Jumlah pengumuman yang masih perlu ditindaklanjuti pekerja
+  async function pendingAnnouncements() {
+    const { data } = await sb
+      .from("announcement_recipients")
+      .select("announcement_id, opened_at, confirmed_at, announcements(status, expires_at, confirm_type, priority)");
+    return (data || []).filter((r) => {
+      const a = r.announcements;
+      if (!a || a.status !== "published") return false;
+      if (a.expires_at && new Date(a.expires_at) <= new Date()) return false;
+      return a.confirm_type === "open" ? !r.opened_at : !r.confirmed_at;
+    });
+  }
+
+  async function refreshInboxBadge() {
+    const el = document.querySelector("[data-inbox-badge]");
+    if (!el) return;
+    const list = await pendingAnnouncements();
+    el.textContent = list.length;
+    el.classList.toggle("hidden", list.length === 0);
+    el.classList.toggle("urgent", list.some((r) => r.announcements.priority === "HIGH"));
   }
 
   // Panggil Edge Function kelola akun; kembalikan pesan error yang jelas
@@ -260,6 +287,8 @@
   }
 
   window.App = {
+    refreshInboxBadge,
+    pendingAnnouncements,
     compressImage,
     uploadEmployeePhoto,
     photoUrls,

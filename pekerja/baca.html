@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pengumuman — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:760px" id="app"><div class="loading">Membuka pengumuman…</div></main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime } = App;
+      const me = await App.guard({ roles: ["employee"] });
+      if (!me) return;
+      App.renderShell(me, "pekerja/index.html");
+      const app = document.getElementById("app");
+      const id = Number(new URLSearchParams(location.search).get("id"));
+
+      const notFound = () => {
+        app.innerHTML = `<div class="notice error">Pengumuman tidak ditemukan atau tidak ditujukan kepada Anda.</div><a class="btn secondary" href="index.html">Kembali ke inbox</a>`;
+      };
+      if (!id) return notFound();
+
+      // Catat bahwa pengumuman dibuka (hanya waktu pertama yang disimpan)
+      const opened = await sb.rpc("open_announcement", { p_id: id });
+      if (opened.error) return notFound();
+
+      const [x, att] = await Promise.all([
+        sb.from("announcements").select("id, title, body, priority, confirm_type, status, expires_at, published_at, version, categories(name)").eq("id", id).maybeSingle(),
+        sb.from("announcement_attachments").select("*").eq("announcement_id", id).order("id"),
+      ]);
+      if (!x.data) return notFound();
+      const a = x.data;
+      const links = await Ann.attachmentLinks(att.data || []);
+      let rec = opened.data; // { opened_at, confirmed_at, wrong_attempts }
+      App.refreshInboxBadge();
+
+      function confirmBox() {
+        if (a.confirm_type === "open") {
+          return `<div class="confirm-box"><div class="confirm-done">${CHECK}<div><strong>Tercatat sudah dibaca.</strong><br><span class="small">Dibuka ${fmtDateTime(rec.opened_at)}. Pengumuman ini tidak memerlukan frasa.</span></div></div></div>`;
+        }
+        if (rec.confirmed_at) {
+          return `<div class="confirm-box"><div class="confirm-done">${CHECK}<div><strong>Sudah dikonfirmasi.</strong><br><span class="small">${fmtDateTime(rec.confirmed_at)}</span></div></div></div>`;
+        }
+        if (a.status === "archived") {
+          return `<div class="notice info">Pengumuman ini sudah ditarik oleh tim HSE dan tidak perlu dikonfirmasi lagi.</div>`;
+        }
+        if (Ann.isExpired(a)) {
+          return `<div class="notice warn">Masa berlaku pengumuman ini sudah habis, jadi konfirmasi tidak bisa dilakukan lagi. Hubungi tim HSE bila ada pertanyaan.</div>`;
+        }
+        return `<form class="confirm-box ${a.priority === "HIGH" ? "pending-high" : ""}" id="confirm-form" novalidate>
+          <h2>Konfirmasi</h2>
+          <p>Ketik frasa konfirmasi yang tertulis di dalam pengumuman di atas.</p>
+          <div id="confirm-msg" class="notice error hidden" role="alert"></div>
+          <div class="input-row">
+            <input type="text" id="phrase" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Frasa konfirmasi" placeholder="Ketik frasa di sini">
+            <button class="btn" type="submit" id="confirm-btn">Konfirmasi</button>
+          </div>
+          <p class="small muted" style="margin:.5rem 0 0">Huruf besar atau kecil tidak berpengaruh.</p>
+        </form>`;
+      }
+
+      const CHECK = `<svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0b6e4f"/><path d="m7 12.5 3.2 3.2L17.5 8.5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+      function render() {
+        app.innerHTML = `
+          <p class="small" style="margin:0 0 .5rem"><a href="index.html">Kembali ke inbox</a></p>
+          <article class="preview-card prio-${a.priority}">
+            <div class="read-head">
+              <div class="actions">${Ann.priorityBadge(a.priority)} <span class="badge grey">${esc(a.categories?.name || "Pengumuman")}</span>${a.version > 1 ? ` <span class="badge yellow">Diperbarui</span>` : ""}</div>
+              <h1 style="margin-top:.5rem">${esc(a.title)}</h1>
+              <ul class="meta-list"><li>Diterbitkan ${fmtDateTime(a.published_at)}</li><li>${esc(Ann.expiryText(a))}</li></ul>
+            </div>
+            ${a.version > 1 ? `<div class="notice warn" style="margin-top:1rem">Pengumuman ini diperbarui oleh tim HSE. Baca lagi sampai selesai, lalu konfirmasi ulang.</div>` : ""}
+            <div class="ann-body" style="margin-top:1rem">${Ann.renderBody(a.body)}</div>
+            ${(att.data || []).length ? `<h2 style="font-size:1.15rem;margin-top:1rem">Lampiran</h2>${Ann.attachmentsHtml(att.data, links)}` : ""}
+          </article>
+          ${confirmBox()}
+          <p style="margin-top:1.25rem"><a class="btn secondary" href="index.html">Kembali ke inbox</a></p>`;
+
+        const form = document.getElementById("confirm-form");
+        if (!form) return;
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const msg = document.getElementById("confirm-msg");
+          const phrase = document.getElementById("phrase").value;
+          if (!phrase.trim()) {
+            msg.textContent = "Ketik frasanya dulu.";
+            msg.classList.remove("hidden");
+            return;
+          }
+          const btn = document.getElementById("confirm-btn");
+          btn.disabled = true;
+          btn.textContent = "Memeriksa…";
+          const { data, error } = await sb.rpc("confirm_announcement", { p_id: id, p_phrase: phrase });
+          btn.disabled = false;
+          btn.textContent = "Konfirmasi";
+          if (error) {
+            msg.textContent = error.message.includes("fetch") ? "Tidak bisa terhubung. Periksa koneksi internet, lalu coba lagi." : error.message;
+            msg.classList.remove("hidden");
+            return;
+          }
+          if (!data.ok) {
+            msg.textContent = `Frasa belum sesuai (percobaan ke-${data.wrong_attempts}). Baca lagi pengumuman di atas, lalu ketik frasa yang tertulis di dalamnya.`;
+            msg.classList.remove("hidden");
+            document.getElementById("phrase").select();
+            return;
+          }
+          rec = { ...rec, confirmed_at: data.confirmed_at };
+          App.toast("Konfirmasi tersimpan. Terima kasih.");
+          render();
+          App.refreshInboxBadge();
+          document.querySelector(".confirm-box").scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>

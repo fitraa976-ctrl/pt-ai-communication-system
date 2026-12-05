@@ -11,62 +11,71 @@
   <link rel="stylesheet" href="../assets/css/app.css">
 </head>
 <body data-root="../">
-  <main>
+  <main style="max-width:760px">
     <div class="page-head">
       <div>
         <h1 id="hello">Inbox</h1>
-        <p>Pengumuman K3 yang ditujukan kepada Anda.</p>
+        <p id="summary">Memuat pengumuman…</p>
       </div>
     </div>
-
-    <div class="grid-2">
-      <section class="panel">
-        <h2>Pengumuman</h2>
-        <div class="empty">
-          <p><strong>Belum ada pengumuman untuk Anda.</strong></p>
-          <p class="small">Pengumuman baru dari tim HSE akan muncul di sini. Pengumuman berprioritas tinggi tampil paling atas.</p>
-        </div>
-      </section>
-
-      <section class="panel">
-        <h2>Data saya</h2>
-        <dl class="kv" id="me"><dt>Memuat…</dt><dd></dd></dl>
-        <p class="small muted" style="margin-top:1rem">Ada data yang salah? Laporkan ke tim HSE.</p>
-      </section>
-    </div>
+    <div id="inbox"></div>
   </main>
 
   <script src="../assets/js/vendor/supabase.js"></script>
   <script src="../assets/js/config.js"></script>
   <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
   <script>
     (async () => {
-      const { sb, esc, fmtDate } = App;
+      const { sb, esc, fmtDateTime } = App;
       const me = await App.guard({ roles: ["employee"] });
       if (!me) return;
       App.renderShell(me, "pekerja/index.html");
       document.getElementById("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
 
-      const { data: e, error } = await sb
-        .from("employees")
-        .select("nik, full_name, position, join_date, departments(name), areas(name), shifts(name, start_time, end_time)")
-        .eq("id", me.employee_id)
-        .maybeSingle();
-
-      const box = document.getElementById("me");
-      if (error || !e) {
-        box.innerHTML = `<dt>Data</dt><dd>Data karyawan belum tersedia. Hubungi tim HSE.</dd>`;
+      const { data, error } = await sb
+        .from("announcement_recipients")
+        .select("announcement_id, delivered_at, opened_at, confirmed_at, announcements(id, title, priority, confirm_type, status, expires_at, published_at, categories(name))");
+      const box = document.getElementById("inbox");
+      if (error) {
+        box.innerHTML = `<div class="notice error">Pengumuman gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.</div>`;
         return;
       }
-      const jam = e.shifts?.start_time ? ` (${e.shifts.start_time.slice(0, 5)}–${e.shifts.end_time.slice(0, 5)})` : "";
-      box.innerHTML = `
-        <dt>NIK</dt><dd class="nik">${esc(e.nik)}</dd>
-        <dt>Nama</dt><dd>${esc(e.full_name)}</dd>
-        <dt>Jabatan</dt><dd>${esc(e.position || "–")}</dd>
-        <dt>Department</dt><dd>${esc(e.departments?.name || "–")}</dd>
-        <dt>Area kerja</dt><dd>${esc(e.areas?.name || "–")}</dd>
-        <dt>Shift</dt><dd>${esc(e.shifts?.name || "–")}${esc(jam)}</dd>
-        <dt>Mulai bekerja</dt><dd>${fmtDate(e.join_date)}</dd>`;
+
+      const live = (data || []).filter((r) => r.announcements && r.announcements.status === "published" && !Ann.isExpired(r.announcements));
+      const isDone = (r) => r.announcements.confirm_type === "open" ? !!r.opened_at : !!r.confirmed_at;
+      const prio = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+      const pending = live.filter((r) => !isDone(r))
+        .sort((a, b) => prio[a.announcements.priority] - prio[b.announcements.priority] || new Date(b.delivered_at) - new Date(a.delivered_at));
+      const done = live.filter(isDone).sort((a, b) => new Date(b.delivered_at) - new Date(a.delivered_at));
+
+      const highCount = pending.filter((r) => r.announcements.priority === "HIGH").length;
+      document.getElementById("summary").textContent = pending.length
+        ? `${pending.length} pengumuman perlu Anda baca${pending.some((r) => r.announcements.confirm_type === "phrase") ? " dan konfirmasi" : ""}${highCount ? `, ${highCount} di antaranya prioritas tinggi` : ""}.`
+        : "Semua pengumuman sudah Anda tuntaskan. Terima kasih.";
+
+      function card(r) {
+        const a = r.announcements;
+        const finished = isDone(r);
+        const alert = !finished && a.priority === "HIGH";
+        const cta = finished
+          ? (a.confirm_type === "open" ? `Dibaca ${fmtDateTime(r.opened_at)}` : `Dikonfirmasi ${fmtDateTime(r.confirmed_at)}`)
+          : (a.confirm_type === "phrase" ? "Baca dan konfirmasi" : "Baca sekarang");
+        const fresh = !r.opened_at ? `<span class="badge blue">Baru</span>` : "";
+        return `<a class="inbox-card ${a.priority} ${finished ? "done" : ""} ${alert ? "alert-high" : ""}" href="baca.html?id=${a.id}">
+          <div class="row">${Ann.priorityBadge(a.priority)} <span class="badge grey">${esc(a.categories?.name || "Pengumuman")}</span> ${fresh}</div>
+          <h3>${esc(a.title)}</h3>
+          <div class="when">Diterima ${fmtDateTime(r.delivered_at)}${a.expires_at ? `, berlaku sampai ${fmtDateTime(a.expires_at)}` : ""}</div>
+          <div class="cta">${finished ? "" : ""}${esc(cta)}</div>
+        </a>`;
+      }
+
+      let html = "";
+      if (pending.length) html += `<h2 class="inbox-group-title">Perlu ditindaklanjuti</h2><div class="inbox">${pending.map(card).join("")}</div>`;
+      if (done.length) html += `<h2 class="inbox-group-title">Sudah selesai</h2><div class="inbox">${done.slice(0, 10).map(card).join("")}</div>`;
+      if (!live.length) html = `<div class="panel empty"><p><strong>Belum ada pengumuman untuk Anda.</strong></p><p class="small">Pengumuman baru dari tim HSE akan muncul di sini. Pengumuman prioritas tinggi tampil paling atas.</p></div>`;
+      html += `<p class="small" style="margin-top:1.25rem"><a href="riwayat.html">Lihat semua riwayat pengumuman</a></p>`;
+      box.innerHTML = html;
     })();
   </script>
 </body>

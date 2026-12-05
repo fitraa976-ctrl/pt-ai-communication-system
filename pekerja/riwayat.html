@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Riwayat — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:760px">
+    <div class="page-head">
+      <div>
+        <h1>Riwayat pengumuman</h1>
+        <p>Semua pengumuman yang pernah Anda terima, beserta waktu konfirmasinya.</p>
+      </div>
+    </div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="toolbar"><input type="search" id="q" placeholder="Cari judul" aria-label="Cari judul"></div>
+    <div class="inbox" id="list"><div class="loading">Memuat…</div></div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime } = App;
+      const me = await App.guard({ roles: ["employee"] });
+      if (!me) return;
+      App.renderShell(me, "pekerja/riwayat.html");
+      const $ = (id) => document.getElementById(id);
+
+      const { data, error } = await sb
+        .from("announcement_recipients")
+        .select("delivered_at, opened_at, confirmed_at, wrong_attempts, announcements(id, title, priority, confirm_type, status, expires_at, categories(name))");
+      if (error) {
+        $("list").innerHTML = `<div class="notice error">Riwayat gagal dimuat. Muat ulang halaman.</div>`;
+        return;
+      }
+      const rows = (data || []).filter((r) => r.announcements).sort((a, b) => new Date(b.delivered_at) - new Date(a.delivered_at));
+
+      function state(r) {
+        const a = r.announcements;
+        const done = a.confirm_type === "open" ? !!r.opened_at : !!r.confirmed_at;
+        if (done) return { key: "done", badge: `<span class="badge green">${a.confirm_type === "open" ? "Sudah dibaca" : "Dikonfirmasi"}</span>`, at: r.confirmed_at || r.opened_at };
+        if (a.status === "archived") return { key: "archived", badge: `<span class="badge grey">Ditarik HSE</span>` };
+        if (Ann.isExpired(a)) return { key: "expired", badge: `<span class="badge yellow">Kedaluwarsa, belum dikonfirmasi</span>` };
+        return { key: "pending", badge: `<span class="badge red">Belum ${a.confirm_type === "open" ? "dibaca" : "dikonfirmasi"}</span>` };
+      }
+
+      const TABS = [["all", "Semua"], ["pending", "Belum tuntas"], ["done", "Selesai"], ["expired", "Kedaluwarsa"], ["archived", "Ditarik"]];
+      let tab = "all";
+
+      function render() {
+        $("tabs").innerHTML = TABS.map(([k, l]) => {
+          const n = k === "all" ? rows.length : rows.filter((r) => state(r).key === k).length;
+          return `<button role="tab" data-t="${k}" aria-selected="${tab === k}">${l} (${n})</button>`;
+        }).join("");
+        const q = $("q").value.trim().toLowerCase();
+        const list = rows.filter((r) => (tab === "all" || state(r).key === tab) && (!q || r.announcements.title.toLowerCase().includes(q)));
+        $("list").innerHTML = list.length ? list.map((r) => {
+          const a = r.announcements, st = state(r);
+          return `<a class="inbox-card ${a.priority} ${st.key === "done" ? "done" : ""}" href="baca.html?id=${a.id}">
+            <div class="row">${Ann.priorityBadge(a.priority)} <span class="badge grey">${esc(a.categories?.name || "Pengumuman")}</span> ${st.badge}</div>
+            <h3>${esc(a.title)}</h3>
+            <div class="when">Diterima ${fmtDateTime(r.delivered_at)}${st.at ? `, selesai ${fmtDateTime(st.at)}` : ""}</div>
+          </a>`;
+        }).join("") : `<div class="panel empty">Tidak ada pengumuman di kelompok ini.</div>`;
+      }
+      $("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) { tab = b.dataset.t; render(); } });
+      $("q").addEventListener("input", render);
+      render();
+    })();
+  </script>
+</body>
+</html>
