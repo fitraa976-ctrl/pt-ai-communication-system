@@ -46,8 +46,9 @@ revoke all on function public.audit_employees() from public, anon, authenticated
 create trigger employees_audit after insert or update on public.employees
   for each row execute function public.audit_employees();
 
--- CATATAN: policy "karyawan dihapus hse" masih ada; dicabut di langkah terpisah
--- (perlu konfirmasi pemilik). Halaman web tidak menyediakan tombol hapus.
+-- Data karyawan tidak dihapus dari web (riwayat konfirmasi harus utuh).
+-- Dijalankan pemilik proyek lewat SQL Editor pada 5 Des 2026:
+drop policy if exists "karyawan dihapus hse" on public.employees;
 
 -- ---------- Import massal (satu transaksi: semua masuk atau tidak sama sekali) ----------
 create or replace function public.import_employees(p_rows jsonb)
