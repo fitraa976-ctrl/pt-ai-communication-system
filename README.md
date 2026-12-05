@@ -35,5 +35,5 @@ Versi HTML ini menggantikan versi Laravel sebelumnya. Rancangan lengkap ada di d
 - [x] Tahap 2: Data master (karyawan, department, area, shift, import Excel + ZIP foto)
 - [x] Tahap 3: Pengumuman (draft, target penerima, frasa, lampiran, terbit, terbit ulang, arsip)
 - [x] Tahap 4: Portal pekerja (inbox, baca & konfirmasi frasa, riwayat, profil)
-- [ ] Tahap 5: Monitoring dan laporan
+- [x] Tahap 5: Monitoring dan laporan (rekap per kelompok, WhatsApp, ekspor Excel, laporan kepatuhan)
 - [ ] Tahap 6: PWA dan rilis

@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laporan Komunikasi K3 — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Laporan komunikasi K3</h1>
+        <p id="period-text">Seberapa banyak informasi K3 yang benar-benar sampai dan dikonfirmasi pekerja.</p>
+      </div>
+      <button class="btn secondary" type="button" id="btn-export">Ekspor Excel</button>
+    </div>
+
+    <div class="panel" style="margin-bottom:1rem">
+      <div class="toolbar" style="margin:0">
+        <select id="f-period" aria-label="Periode">
+          <option value="month">Bulan ini</option>
+          <option value="30">30 hari terakhir</option>
+          <option value="90">90 hari terakhir</option>
+          <option value="year">Tahun ini</option>
+          <option value="all">Semua waktu</option>
+          <option value="custom">Pilih tanggal…</option>
+        </select>
+        <input type="date" id="f-from" class="hidden" aria-label="Dari tanggal">
+        <input type="date" id="f-to" class="hidden" aria-label="Sampai tanggal">
+        <select id="f-cat" aria-label="Kategori"><option value="">Semua kategori</option></select>
+        <select id="f-prio" aria-label="Prioritas">
+          <option value="">Semua prioritas</option>
+          <option value="HIGH">Tinggi</option>
+          <option value="MEDIUM">Sedang</option>
+          <option value="LOW">Rendah</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="stats" id="kpi"><div class="loading">Menghitung…</div></div>
+
+    <section class="panel flush-mobile" style="margin-bottom:1rem">
+      <h2>Kepatuhan per kelompok</h2>
+      <div class="tabs" role="tablist" id="gtabs">
+        <button role="tab" data-g="area" aria-selected="true">Area kerja</button>
+        <button role="tab" data-g="dept" aria-selected="false">Department</button>
+        <button role="tab" data-g="shift" aria-selected="false">Shift</button>
+        <button role="tab" data-g="cat" aria-selected="false">Kategori</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data"><thead><tr><th id="g-col">Area kerja</th><th>Pengumuman diterima</th><th>Selesai</th><th>Rata-rata waktu tuntas</th></tr></thead><tbody id="grows"></tbody></table>
+      </div>
+    </section>
+
+    <section class="panel flush-mobile" style="margin-bottom:1rem">
+      <h2>Per pengumuman</h2>
+      <div class="table-wrap">
+        <table class="data"><thead><tr><th>Pengumuman</th><th>Prioritas</th><th>Diterbitkan</th><th>Selesai</th></tr></thead><tbody id="arows"></tbody></table>
+      </div>
+    </section>
+
+    <section class="panel flush-mobile">
+      <h2>Pekerja yang perlu didampingi</h2>
+      <p class="muted">Pekerja dengan pengumuman belum tuntas terbanyak pada periode ini. Cocok dibahas saat safety briefing atau toolbox meeting.</p>
+      <div class="table-wrap">
+        <table class="data"><thead><tr><th>Pekerja</th><th>Area dan shift</th><th>Belum tuntas</th><th>Pengumuman yang belum</th></tr></thead><tbody id="wrows"></tbody></table>
+      </div>
+    </section>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, toast } = App;
+      const me = await App.guard({ roles: ["hse", "admin"] });
+      if (!me) return;
+      App.renderShell(me, "hse/laporan.html");
+      const $ = (id) => document.getElementById(id);
+
+      const [ann, rec, emp, cats] = await Promise.all([
+        sb.from("announcements").select("id, title, priority, confirm_type, status, expires_at, published_at, category_id").neq("status", "draft"),
+        sb.from("announcement_recipients").select("announcement_id, employee_id, delivered_at, opened_at, confirmed_at, wrong_attempts"),
+        sb.from("employees").select("id, nik, full_name, status, departments(name), areas(name), shifts(name)"),
+        sb.from("categories").select("id, name").order("name"),
+      ]);
+      if (ann.error || rec.error || emp.error) {
+        $("kpi").innerHTML = `<div class="notice error">Data gagal dimuat. Muat ulang halaman.</div>`;
+        return;
+      }
+      $("f-cat").innerHTML += (cats.data || []).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+      const catName = (id) => (cats.data || []).find((c) => c.id === id)?.name || "Tanpa kategori";
+      const empById = new Map(emp.data.map((e) => [e.id, e]));
+      const annById = new Map(ann.data.map((a) => [a.id, a]));
+
+      // ---------- Periode ----------
+      function range() {
+        const now = new Date();
+        const v = $("f-period").value;
+        const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        if (v === "month") return [new Date(now.getFullYear(), now.getMonth(), 1), null];
+        if (v === "30" || v === "90") return [startOfDay(new Date(now.getTime() - Number(v) * 864e5)), null];
+        if (v === "year") return [new Date(now.getFullYear(), 0, 1), null];
+        if (v === "custom") {
+          const f = $("f-from").value ? new Date($("f-from").value + "T00:00:00") : null;
+          const t = $("f-to").value ? new Date($("f-to").value + "T23:59:59") : null;
+          return [f, t];
+        }
+        return [null, null];
+      }
+      function periodLabel() {
+        const sel = $("f-period");
+        if (sel.value !== "custom") return sel.options[sel.selectedIndex].text;
+        const [f, t] = range();
+        const d = (x) => x ? x.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "…";
+        return `${d(f)} sampai ${d(t)}`;
+      }
+
+      function duration(ms) {
+        if (ms == null) return "–";
+        const min = Math.round(ms / 60000);
+        if (min < 60) return `${min} menit`;
+        const h = min / 60;
+        if (h < 24) return `${Math.floor(h)} jam ${min % 60 ? `${min % 60} menit` : ""}`.trim();
+        return `${(h / 24).toLocaleString("id-ID", { maximumFractionDigits: 1 })} hari`;
+      }
+      const median = (arr) => {
+        if (!arr.length) return null;
+        const s = arr.slice().sort((a, b) => a - b);
+        const m = Math.floor(s.length / 2);
+        return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+      };
+
+      // ---------- Hitung ----------
+      let data = null;
+      function compute() {
+        const [from, to] = range();
+        const fc = Number($("f-cat").value) || null;
+        const fp = $("f-prio").value;
+        const anns = ann.data.filter((a) => a.status !== "draft" && a.published_at).filter((a) => {
+          const p = new Date(a.published_at);
+          return (!from || p >= from) && (!to || p <= to) && (!fc || a.category_id === fc) && (!fp || a.priority === fp);
+        });
+        const ids = new Set(anns.map((a) => a.id));
+        const rows = rec.data.filter((r) => ids.has(r.announcement_id)).map((r) => {
+          const a = annById.get(r.announcement_id);
+          const e = empById.get(r.employee_id) || {};
+          const doneAt = a.confirm_type === "open" ? r.opened_at : r.confirmed_at;
+          return {
+            ...r, a, e, _done: !!doneAt,
+            _ms: doneAt ? new Date(doneAt) - new Date(r.delivered_at) : null,
+            area: e.areas?.name, dept: e.departments?.name, shift: e.shifts?.name, cat: catName(a.category_id),
+          };
+        });
+        return { anns, rows };
+      }
+
+      const GROUP = {
+        area: { label: "Area kerja", key: (r) => r.area },
+        dept: { label: "Department", key: (r) => r.dept },
+        shift: { label: "Shift", key: (r) => r.shift },
+        cat: { label: "Kategori", key: (r) => r.cat },
+      };
+      let gkind = "area";
+
+      function groupWithTime(rows, kind) {
+        return Ann.groupStats(rows, GROUP[kind].key).map((g) => {
+          const times = rows.filter((r) => (GROUP[kind].key(r) || "Belum ditentukan") === g.name && r._ms != null).map((r) => r._ms);
+          return { ...g, median: median(times) };
+        });
+      }
+
+      function render() {
+        data = compute();
+        const { anns, rows } = data;
+        $("period-text").textContent = `Periode: ${periodLabel()}. Persentase dihitung dari pengumuman yang diterima pekerja; untuk jenis "cukup dibuka", selesai berarti sudah dibuka.`;
+        const total = rows.length;
+        const done = rows.filter((r) => r._done).length;
+        const high = rows.filter((r) => r.a.priority === "HIGH");
+        const highDone = high.filter((r) => r._done).length;
+        const pct = (a, b) => b ? `${Math.round((a / b) * 100)}%` : "–";
+        const med = median(rows.filter((r) => r._ms != null).map((r) => r._ms));
+        const wrong = rows.reduce((s, r) => s + (r.wrong_attempts || 0), 0);
+
+        $("kpi").innerHTML = `
+          <div class="stat"><b>${anns.length}</b><span>Pengumuman terbit</span></div>
+          <div class="stat"><b>${total}</b><span>Pengumuman diterima pekerja</span></div>
+          <div class="stat ${total && done / total < 0.8 ? "warn" : ""}"><b>${pct(done, total)}</b><span>Kepatuhan (${done} dari ${total})</span></div>
+          <div class="stat ${high.length && highDone < high.length ? "bad" : ""}"><b>${pct(highDone, high.length)}</b><span>Kepatuhan prioritas tinggi</span></div>
+          <div class="stat"><b>${duration(med)}</b><span>Waktu tuntas (median)</span></div>
+          <div class="stat"><b>${wrong}</b><span>Frasa salah diketik</span></div>`;
+
+        renderGroups();
+
+        const prioOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+        const perAnn = anns.map((a) => {
+          const rs = rows.filter((r) => r.announcement_id === a.id);
+          return { a, total: rs.length, done: rs.filter((r) => r._done).length };
+        }).sort((x, y) => new Date(y.a.published_at) - new Date(x.a.published_at));
+        $("arows").innerHTML = perAnn.length ? perAnn.map(({ a, total, done }) => `<tr class="${a.priority === "HIGH" && done < total ? "prio-high" : ""}">
+          <td data-label="Pengumuman"><div><a class="ann-title" href="pengumuman-detail.html?id=${a.id}">${esc(a.title)}</a><div class="ann-meta">${esc(catName(a.category_id))}, ${esc(Ann.displayStatus(a).label.toLowerCase())}</div></div></td>
+          <td data-label="Prioritas"><div>${Ann.priorityBadge(a.priority)}</div></td>
+          <td data-label="Diterbitkan">${fmtDateTime(a.published_at)}</td>
+          <td data-label="Selesai"><div style="min-width:150px">${Ann.pctBar(done, total)}</div></td>
+        </tr>`).join("") : `<tr><td colspan="4" class="empty">Tidak ada pengumuman terbit pada periode ini.</td></tr>`;
+
+        const byWorker = new Map();
+        rows.filter((r) => !r._done).forEach((r) => {
+          if (!byWorker.has(r.employee_id)) byWorker.set(r.employee_id, { e: r.e, list: [] });
+          byWorker.get(r.employee_id).list.push(r.a);
+        });
+        const totalBy = new Map();
+        rows.forEach((r) => totalBy.set(r.employee_id, (totalBy.get(r.employee_id) || 0) + 1));
+        const workers = [...byWorker.entries()].map(([id, w]) => ({ id, ...w, total: totalBy.get(id) }))
+          .sort((x, y) => y.list.length - x.list.length || x.e.full_name.localeCompare(y.e.full_name)).slice(0, 15);
+        $("wrows").innerHTML = workers.length ? workers.map((w) => `<tr>
+          <td data-label="Pekerja"><div><strong>${esc(w.e.full_name)}</strong><br><span class="nik small">${esc(w.e.nik)}</span>${w.e.status !== "Aktif" ? ` <span class="badge grey">Nonaktif</span>` : ""}</div></td>
+          <td data-label="Area dan shift"><div>${esc(w.e.areas?.name || "–")}<br><span class="muted small">${esc(w.e.shifts?.name || "–")}</span></div></td>
+          <td data-label="Belum tuntas"><strong>${w.list.length}</strong> <span class="muted">dari ${w.total}</span></td>
+          <td data-label="Pengumuman yang belum"><div class="small">${w.list.slice(0, 3).map((a) => esc(a.title)).join("<br>")}${w.list.length > 3 ? `<br><span class="muted">dan ${w.list.length - 3} lainnya</span>` : ""}</div></td>
+        </tr>`).join("") : `<tr><td colspan="4" class="empty">Semua pekerja sudah menuntaskan pengumuman pada periode ini.</td></tr>`;
+      }
+
+      function renderGroups() {
+        const g = groupWithTime(data.rows, gkind);
+        $("g-col").textContent = GROUP[gkind].label;
+        $("grows").innerHTML = g.length ? g.map((x) => `<tr>
+          <td data-label="${GROUP[gkind].label}"><strong>${esc(x.name)}</strong></td>
+          <td data-label="Pengumuman diterima">${x.total}</td>
+          <td data-label="Selesai"><div style="min-width:150px">${Ann.pctBar(x.done, x.total)}</div></td>
+          <td data-label="Rata-rata waktu tuntas">${duration(x.median)}</td>
+        </tr>`).join("") : `<tr><td colspan="4" class="empty">Belum ada data pada periode ini.</td></tr>`;
+      }
+
+      $("gtabs").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-g]");
+        if (!b) return;
+        gkind = b.dataset.g;
+        $("gtabs").querySelectorAll("[data-g]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+        renderGroups();
+      });
+      $("f-period").addEventListener("change", () => {
+        const custom = $("f-period").value === "custom";
+        $("f-from").classList.toggle("hidden", !custom);
+        $("f-to").classList.toggle("hidden", !custom);
+        render();
+      });
+      ["f-from", "f-to", "f-cat", "f-prio"].forEach((id) => $(id).addEventListener("change", render));
+
+      // ---------- Ekspor ----------
+      $("btn-export").addEventListener("click", async () => {
+        const btn = $("btn-export");
+        btn.disabled = true;
+        btn.textContent = "Menyiapkan…";
+        try {
+          const { anns, rows } = data;
+          const sub = `Periode: ${periodLabel()}. Diekspor ${fmtDateTime(new Date().toISOString())} oleh ${me.full_name}.`;
+          const total = rows.length, done = rows.filter((r) => r._done).length;
+          const high = rows.filter((r) => r.a.priority === "HIGH");
+          const gsheet = (kind) => ({
+            name: `Per ${GROUP[kind].label}`, title: `Kepatuhan per ${GROUP[kind].label.toLowerCase()}`, subtitle: sub,
+            columns: [
+              { header: GROUP[kind].label, key: "name", width: 26 }, { header: "Diterima", key: "total", width: 12 },
+              { header: "Selesai", key: "done", width: 12 }, { header: "Belum tuntas", key: "pending", width: 14 },
+              { header: "Kepatuhan", key: "pct", width: 12, numFmt: "0%" }, { header: "Median waktu tuntas", key: "med", width: 20 },
+            ],
+            rows: groupWithTime(rows, kind).map((x) => ({ name: x.name, total: x.total, done: x.done, pending: x.pending.length, pct: x.pct / 100, med: duration(x.median) })),
+          });
+          await Ann.downloadXlsx(`laporan-komunikasi-k3-${new Date().toISOString().slice(0, 10)}.xlsx`, [
+            {
+              name: "Ringkasan", title: "Laporan Komunikasi K3", subtitle: sub,
+              columns: [{ header: "Indikator", key: "k", width: 36 }, { header: "Nilai", key: "v", width: 24 }],
+              rows: [
+                { k: "Pengumuman terbit", v: anns.length },
+                { k: "Pengumuman diterima pekerja", v: total },
+                { k: "Selesai (dibuka/dikonfirmasi)", v: done },
+                { k: "Kepatuhan", v: total ? `${Math.round((done / total) * 100)}%` : "–" },
+                { k: "Kepatuhan prioritas tinggi", v: high.length ? `${Math.round((high.filter((r) => r._done).length / high.length) * 100)}%` : "–" },
+                { k: "Median waktu tuntas", v: duration(median(rows.filter((r) => r._ms != null).map((r) => r._ms))) },
+                { k: "Frasa salah diketik", v: rows.reduce((s, r) => s + (r.wrong_attempts || 0), 0) },
+              ],
+            },
+            {
+              name: "Per Pengumuman", title: "Kepatuhan per pengumuman", subtitle: sub,
+              columns: [
+                { header: "Judul", key: "title", width: 40 }, { header: "Kategori", key: "cat", width: 18 }, { header: "Prioritas", key: "prio", width: 10 },
+                { header: "Konfirmasi", key: "type", width: 16 }, { header: "Status", key: "status", width: 14 }, { header: "Diterbitkan", key: "pub", width: 20 },
+                { header: "Penerima", key: "total", width: 10 }, { header: "Selesai", key: "done", width: 10 }, { header: "Kepatuhan", key: "pct", width: 11, numFmt: "0%" },
+              ],
+              rows: anns.map((a) => {
+                const rs = rows.filter((r) => r.announcement_id === a.id);
+                const d = rs.filter((r) => r._done).length;
+                return { title: a.title, cat: catName(a.category_id), prio: Ann.PRIORITY[a.priority].label, type: Ann.CONFIRM[a.confirm_type],
+                  status: Ann.displayStatus(a).label, pub: Ann.xlDate(a.published_at), total: rs.length, done: d, pct: rs.length ? d / rs.length : 0 };
+              }),
+            },
+            gsheet("area"), gsheet("dept"), gsheet("shift"), gsheet("cat"),
+            {
+              name: "Detail", title: "Detail penerimaan", subtitle: sub,
+              columns: [
+                { header: "Pengumuman", key: "title", width: 36 }, { header: "NIK", key: "nik", width: 12 }, { header: "Nama", key: "name", width: 24 },
+                { header: "Department", key: "dept", width: 16 }, { header: "Area kerja", key: "area", width: 20 }, { header: "Shift", key: "shift", width: 12 },
+                { header: "Diterima", key: "del", width: 20 }, { header: "Dibuka", key: "op", width: 20 }, { header: "Dikonfirmasi", key: "conf", width: 20 },
+                { header: "Selesai", key: "done", width: 9 }, { header: "Frasa salah", key: "wrong", width: 11 },
+              ],
+              rows: rows.map((r) => ({ title: r.a.title, nik: r.e.nik, name: r.e.full_name, dept: r.dept || "", area: r.area || "", shift: r.shift || "",
+                del: Ann.xlDate(r.delivered_at), op: Ann.xlDate(r.opened_at), conf: Ann.xlDate(r.confirmed_at), done: r._done ? "Ya" : "Belum", wrong: r.wrong_attempts })),
+            },
+          ]);
+          toast("Laporan Excel diunduh.");
+        } catch (err) {
+          toast("Ekspor gagal: " + err.message, "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Ekspor Excel";
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

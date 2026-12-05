@@ -142,7 +142,13 @@
           show("Akun Anda dinonaktifkan. Hubungi Administrator.");
           return;
         }
-        go(p.must_change_password ? "ganti-password.html" : HOME[p.role]);
+        const next = App.takeNext(p.role);
+        if (p.must_change_password) {
+          if (next) try { sessionStorage.setItem("ptai-next", new URL(next, location.href).href); } catch (_) {}
+          go("ganti-password.html");
+        } else {
+          go(next || HOME[p.role]);
+        }
       });
     })();
   </script>

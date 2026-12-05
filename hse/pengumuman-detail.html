@@ -45,7 +45,7 @@
           sb.from("announcement_secrets").select("phrase").eq("announcement_id", id).maybeSingle(),
           sb.from("announcement_targets").select("target_type, target_id").eq("announcement_id", id),
           sb.from("announcement_attachments").select("*").eq("announcement_id", id).order("id"),
-          sb.from("announcement_recipients").select("employee_id, version, delivered_at, opened_at, confirmed_at, wrong_attempts, employees(nik, full_name, position, status, departments(name), areas(name), shifts(name))").eq("announcement_id", id),
+          sb.from("announcement_recipients").select("employee_id, version, delivered_at, opened_at, confirmed_at, wrong_attempts, employees(nik, full_name, position, phone, status, departments(name), areas(name), shifts(name))").eq("announcement_id", id),
           sb.from("categories").select("id, name"),
           sb.from("departments").select("id, name"),
           sb.from("areas").select("id, name"),
@@ -61,6 +61,7 @@
           return;
         }
         const master = { depts: d.data || [], areas: a.data || [], shifts: s.data || [] };
+        (rec.data || []).forEach((r) => (r._done = Ann.isDone(r, x.data)));
         render({
           ann: x.data, phrase: sec.data?.phrase, targets: tg.data || [], attachments: att.data || [],
           recipients: rec.data || [], cat: (cats.data || []).find((c) => c.id === x.data.category_id)?.name,
@@ -122,6 +123,30 @@
             <div class="stat ${total - done ? "bad" : ""}"><b>${total - done}</b><span>Belum tuntas (${100 - pct}%)</span></div>
           </div>
 
+          ${ann.status !== "draft" ? `
+          <section class="panel" style="margin-bottom:1rem">
+            <h2>Tindak lanjut</h2>
+            <p class="muted" style="margin-bottom:.75rem">Sebarkan link pengumuman ke grup kerja, atau kirim pengingat ke pekerja yang belum ${ann.confirm_type === "open" ? "membaca" : "konfirmasi"}.</p>
+            <div class="actions">
+              <button class="btn secondary" type="button" data-mon="copy">Salin link</button>
+              ${active ? `<button class="btn secondary" type="button" data-mon="share">Bagikan ke WhatsApp</button>` : ""}
+              ${active && total - done ? `<button class="btn" type="button" data-mon="remind">Kirim pengingat (${total - done} orang)</button>` : ""}
+              <button class="btn secondary" type="button" data-mon="export">Ekspor Excel</button>
+            </div>
+          </section>
+
+          <section class="panel flush-mobile" style="margin-bottom:1rem">
+            <h2>Rekap kepatuhan</h2>
+            <div class="tabs" role="tablist" id="gtabs">
+              <button role="tab" data-g="area" aria-selected="true">Per area kerja</button>
+              <button role="tab" data-g="shift" aria-selected="false">Per shift</button>
+              <button role="tab" data-g="dept" aria-selected="false">Per department</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data"><thead><tr><th id="g-col">Area kerja</th><th>Selesai</th><th>Belum tuntas</th><th></th></tr></thead><tbody id="grows"></tbody></table>
+            </div>
+          </section>` : ""}
+
           <div class="steps">
             <section class="panel">
               <h2>Tampilan untuk pekerja</h2>
@@ -136,16 +161,139 @@
               <div class="tabs" role="tablist" id="rtabs"></div>
               <div class="table-wrap">
                 <table class="data">
-                  <thead><tr><th>Pekerja</th><th>Area dan shift</th><th>Status</th><th>Waktu</th></tr></thead>
+                  <thead><tr><th>Pekerja</th><th>Area dan shift</th><th>Status</th><th>Waktu</th><th></th></tr></thead>
                   <tbody id="rrows"></tbody>
                 </table>
               </div>
-              <p class="small muted" style="margin-top:.75rem">Rekap per area/shift, ekspor Excel, dan pengingat lewat WhatsApp hadir di tahap Monitoring.</p>
             </section>
           </div>`;
 
         renderRecipients();
+        if ($("grows")) renderGroups("area");
         app.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => doAction(b.dataset.act)));
+        app.querySelectorAll("[data-mon]").forEach((b) => b.addEventListener("click", () => doMonitor(b.dataset.mon, b)));
+        const gt = $("gtabs");
+        if (gt) gt.addEventListener("click", (e) => {
+          const b = e.target.closest("[data-g]");
+          if (!b) return;
+          gt.querySelectorAll("[data-g]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+          renderGroups(b.dataset.g);
+        });
+      }
+
+      const GROUP = {
+        area: { label: "Area kerja", key: (r) => r.employees.areas?.name },
+        shift: { label: "Shift", key: (r) => r.employees.shifts?.name },
+        dept: { label: "Department", key: (r) => r.employees.departments?.name },
+      };
+
+      function renderGroups(kind) {
+        const g = Ann.groupStats(state.recipients, GROUP[kind].key);
+        $("g-col").textContent = GROUP[kind].label;
+        $("grows").innerHTML = g.map((x) => `<tr>
+          <td data-label="${GROUP[kind].label}"><strong>${esc(x.name)}</strong></td>
+          <td data-label="Selesai"><div style="min-width:140px">${Ann.pctBar(x.done, x.total)}</div></td>
+          <td data-label="Belum tuntas">${x.pending.length ? `<div class="small">${x.pending.slice(0, 6).map((r) => esc(r.employees.full_name)).join(", ")}${x.pending.length > 6 ? ` dan ${x.pending.length - 6} lainnya` : ""}</div>` : `<span class="badge green">Tuntas</span>`}</td>
+          <td class="actions-cell">${x.pending.length && state.ann.status === "published" && !Ann.isExpired(state.ann) ? `<button class="btn secondary small" type="button" data-remind-group="${esc(x.name)}" data-kind="${kind}">Pengingat grup ini</button>` : ""}</td>
+        </tr>`).join("") || `<tr><td colspan="4" class="empty">Belum ada penerima.</td></tr>`;
+        $("grows").querySelectorAll("[data-remind-group]").forEach((b) => b.addEventListener("click", () => {
+          const grp = Ann.groupStats(state.recipients, GROUP[b.dataset.kind].key).find((x) => x.name === b.dataset.remindGroup);
+          if (grp) Ann.openWhatsApp(reminderText(grp.pending, `${GROUP[b.dataset.kind].label} ${grp.name}`));
+        }));
+      }
+
+      function header(ann) {
+        return ann.priority === "HIGH" ? `*[PENTING] ${ann.title}*` : `*${ann.title}*`;
+      }
+
+      function reminderText(pending, scope) {
+        const { ann } = state;
+        const byArea = new Map();
+        pending.forEach((r) => {
+          const k = r.employees.areas?.name || "Area belum ditentukan";
+          if (!byArea.has(k)) byArea.set(k, []);
+          byArea.get(k).push(`- ${r.employees.full_name} (${r.employees.nik})`);
+        });
+        const lines = [...byArea.entries()].map(([k, list]) => `${k}\n${list.join("\n")}`).join("\n\n");
+        return `Pengingat K3: ${header(ann)}\n\n` +
+          `Pekerja${scope ? ` di ${scope}` : ""} berikut belum ${ann.confirm_type === "open" ? "membaca" : "mengonfirmasi"} pengumuman ini:\n\n${lines}\n\n` +
+          `Mohon segera dibaca${ann.confirm_type === "phrase" ? " dan dikonfirmasi" : ""} lewat link berikut:\n${Ann.readLink(ann.id)}` +
+          (ann.expires_at ? `\n\nBatas waktu: ${fmtDateTime(ann.expires_at)}` : "");
+      }
+
+      function shareText() {
+        const { ann } = state;
+        return `${header(ann)}\n\nAda pengumuman K3 dari tim HSE. Silakan baca${ann.confirm_type === "phrase" ? " dan konfirmasi" : ""} lewat link berikut (login dengan NIK):\n${Ann.readLink(ann.id)}` +
+          (ann.expires_at ? `\n\nBerlaku sampai ${fmtDateTime(ann.expires_at)}.` : "");
+      }
+
+      async function doMonitor(kind, btn) {
+        const { ann, recipients, targets, master, cat } = state;
+        const pending = recipients.filter((r) => !r._done);
+        if (kind === "copy") {
+          try { await navigator.clipboard.writeText(Ann.readLink(ann.id)); toast("Link disalin."); }
+          catch (_) { prompt("Salin link ini:", Ann.readLink(ann.id)); }
+        }
+        if (kind === "share") Ann.openWhatsApp(shareText());
+        if (kind === "remind") Ann.openWhatsApp(reminderText(pending));
+        if (kind === "export") {
+          btn.disabled = true;
+          btn.textContent = "Menyiapkan…";
+          try {
+            const status = (r) => recStatus(r, ann).label;
+            const groupRows = (kindKey) => Ann.groupStats(recipients, GROUP[kindKey].key).map((x) => ({ name: x.name, total: x.total, done: x.done, pending: x.pending.length, pct: x.pct / 100 }));
+            const gcols = (label) => [
+              { header: label, key: "name", width: 28 }, { header: "Penerima", key: "total", width: 12 },
+              { header: "Selesai", key: "done", width: 12 }, { header: "Belum tuntas", key: "pending", width: 14 },
+              { header: "Kepatuhan", key: "pct", width: 12, numFmt: "0%" },
+            ];
+            const total = recipients.length, done = recipients.filter((r) => r._done).length;
+            await Ann.downloadXlsx(`monitoring-${Ann.safeFileName(ann.title)}.xlsx`, [
+              {
+                name: "Ringkasan", title: ann.title, subtitle: `Diekspor ${fmtDateTime(new Date().toISOString())}`,
+                columns: [{ header: "Keterangan", key: "k", width: 28 }, { header: "Nilai", key: "v", width: 60 }],
+                rows: [
+                  { k: "Kategori", v: cat || "Tanpa kategori" },
+                  { k: "Prioritas", v: Ann.PRIORITY[ann.priority].label },
+                  { k: "Status", v: Ann.displayStatus(ann).label },
+                  { k: "Versi", v: ann.version },
+                  { k: "Diterbitkan", v: Ann.xlDate(ann.published_at) },
+                  { k: "Masa berlaku", v: Ann.expiryText(ann) },
+                  { k: "Penerima", v: Ann.targetSummary(ann, targets, master) },
+                  { k: "Jenis konfirmasi", v: Ann.CONFIRM[ann.confirm_type] },
+                  { k: "Jumlah penerima", v: total },
+                  { k: "Sudah dibuka", v: recipients.filter((r) => r.opened_at).length },
+                  { k: "Selesai", v: done },
+                  { k: "Belum tuntas", v: total - done },
+                  { k: "Kepatuhan", v: total ? `${Math.round((done / total) * 100)}%` : "–" },
+                ],
+              },
+              {
+                name: "Penerima", title: ann.title, subtitle: "Status setiap penerima",
+                columns: [
+                  { header: "NIK", key: "nik", width: 12 }, { header: "Nama", key: "name", width: 26 }, { header: "Jabatan", key: "pos", width: 20 },
+                  { header: "Department", key: "dept", width: 18 }, { header: "Area kerja", key: "area", width: 22 }, { header: "Shift", key: "shift", width: 12 },
+                  { header: "Status", key: "status", width: 24 }, { header: "Dibuka", key: "opened", width: 20 }, { header: "Dikonfirmasi", key: "confirmed", width: 20 },
+                  { header: "Frasa salah", key: "wrong", width: 12 },
+                ],
+                rows: recipients.map((r) => ({
+                  nik: r.employees.nik, name: r.employees.full_name, pos: r.employees.position || "", dept: r.employees.departments?.name || "",
+                  area: r.employees.areas?.name || "", shift: r.employees.shifts?.name || "", status: status(r),
+                  opened: Ann.xlDate(r.opened_at), confirmed: Ann.xlDate(r.confirmed_at), wrong: r.wrong_attempts,
+                })).sort((a, b) => a.area.localeCompare(b.area) || a.name.localeCompare(b.name)),
+              },
+              { name: "Per Area", columns: gcols("Area kerja"), rows: groupRows("area") },
+              { name: "Per Shift", columns: gcols("Shift"), rows: groupRows("shift") },
+              { name: "Per Department", columns: gcols("Department"), rows: groupRows("dept") },
+            ]);
+            toast("File Excel diunduh.");
+          } catch (err) {
+            toast("Ekspor gagal: " + err.message, "error");
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "Ekspor Excel";
+          }
+        }
       }
 
       function renderRecipients() {
@@ -171,8 +319,14 @@
             <td data-label="Area dan shift"><div>${esc(e.areas?.name || "–")}<br><span class="muted small">${esc(e.shifts?.name || "–")}</span></div></td>
             <td data-label="Status"><div><span class="badge ${st.badge}">${st.label}</span>${r.wrong_attempts ? `<br><span class="muted small">${r.wrong_attempts}× frasa salah</span>` : ""}</div></td>
             <td data-label="Waktu">${st.at ? fmtDateTime(st.at) : "–"}</td>
+            <td class="actions-cell">${!r._done && canEdit && ann.status === "published" && !Ann.isExpired(ann) && Ann.waNumber(e.phone) ? `<button class="btn secondary small" type="button" data-wa="${r.employee_id}">WhatsApp</button>` : ""}</td>
           </tr>`;
-        }).join("") : `<tr><td colspan="4" class="empty">Tidak ada penerima di kelompok ini.</td></tr>`;
+        }).join("") : `<tr><td colspan="5" class="empty">Tidak ada penerima di kelompok ini.</td></tr>`;
+        $("rrows").querySelectorAll("[data-wa]").forEach((b) => b.addEventListener("click", () => {
+          const r = recipients.find((x) => x.employee_id === Number(b.dataset.wa));
+          const first = r.employees.full_name.split(" ")[0];
+          Ann.openWhatsApp(`Halo ${first}, mohon baca${ann.confirm_type === "phrase" ? " dan konfirmasi" : ""} pengumuman K3 "${ann.title}" lewat link berikut (login dengan NIK Anda):\n${Ann.readLink(ann.id)}\n\nTerima kasih.`, Ann.waNumber(r.employees.phone));
+        }));
       }
 
       function confirmDialog({ title, body, okText, danger = false }) {

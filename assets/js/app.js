@@ -98,6 +98,8 @@
   async function guard({ roles = null, allowMustChange = false } = {}) {
     const { session, profile } = await currentProfile();
     if (!session) {
+      // Simpan halaman tujuan (mis. link pengumuman dari WhatsApp) agar dibuka setelah login
+      try { sessionStorage.setItem("ptai-next", location.href); } catch (_) { /* abaikan */ }
       go("index.html");
       return null;
     }
@@ -124,12 +126,14 @@
     admin: [
       { href: "admin/index.html", label: "Kelola Akun" },
       { href: "hse/pengumuman.html", label: "Pengumuman" },
+      { href: "hse/laporan.html", label: "Laporan" },
       { href: "hse/karyawan.html", label: "Data Karyawan" },
       { href: "admin/audit.html", label: "Audit Log" },
     ],
     hse: [
       { href: "hse/index.html", label: "Dashboard" },
       { href: "hse/pengumuman.html", label: "Pengumuman" },
+      { href: "hse/laporan.html", label: "Laporan" },
       { href: "hse/karyawan.html", label: "Data Karyawan" },
       { href: "hse/master.html", label: "Master Data" },
     ],
@@ -286,7 +290,23 @@
     return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
   }
 
+  // Halaman tujuan setelah login: link yang tadi dibuka, bila masih di situs ini dan sesuai peran
+  function takeNext(role) {
+    let next = null;
+    try {
+      next = sessionStorage.getItem("ptai-next");
+      sessionStorage.removeItem("ptai-next");
+    } catch (_) { return null; }
+    if (!next) return null;
+    const base = new URL(root() || "./", location.href).href;
+    if (!next.startsWith(base)) return null;
+    const rel = next.slice(base.length);
+    const area = { admin: ["admin/", "hse/pengumuman", "hse/karyawan", "hse/laporan"], hse: ["hse/"], employee: ["pekerja/"] }[role] || [];
+    return area.some((p) => rel.startsWith(p)) ? rel : null;
+  }
+
   window.App = {
+    takeNext,
     refreshInboxBadge,
     pendingAnnouncements,
     compressImage,
