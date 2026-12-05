@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1400" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe6dc"/>
+      <stop offset=".55" stop-color="#f3e7b8"/>
+      <stop offset="1" stop-color="#f7d77a"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".72" cy=".52" r=".35">
+      <stop offset="0" stop-color="#fff6cf" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#fff6cf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa595"/><stop offset="1" stop-color="#6d9483"/></linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f6e5d"/><stop offset="1" stop-color="#335c4d"/></linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d3d33"/><stop offset="1" stop-color="#14302a"/></linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="2"/></filter>
+  </defs>
+  <rect width="1200" height="1400" fill="url(#sky)"/>
+  <rect width="1200" height="1400" fill="url(#sun)"/>
+
+  <!-- uap cerobong -->
+  <g filter="url(#blur)" fill="#ffffff" opacity=".75">
+    <circle cx="300" cy="520" r="60"/><circle cx="360" cy="460" r="80"/><circle cx="440" cy="400" r="95"/><circle cx="540" cy="350" r="110"/>
+    <circle cx="790" cy="600" r="45"/><circle cx="840" cy="545" r="65"/><circle cx="910" cy="490" r="80"/>
+  </g>
+
+  <!-- latar jauh: gedung dan tangki -->
+  <g fill="url(#far)">
+    <path d="M0 900 L0 820 L120 800 L180 820 L260 790 L340 815 L420 800 L520 830 L600 805 L700 825 L820 795 L920 820 L1040 800 L1200 815 L1200 900 Z"/>
+    <rect x="80" y="740" width="140" height="160"/><rect x="230" y="700" width="90" height="200"/>
+    <rect x="960" y="720" width="160" height="180"/><rect x="1120" y="760" width="80" height="140"/>
+  </g>
+
+  <!-- tengah: pabrik atap gergaji, cerobong, tangki, rak pipa -->
+  <g fill="url(#mid)">
+    <rect x="270" y="560" width="46" height="420"/><rect x="262" y="560" width="62" height="18"/>
+    <rect x="770" y="640" width="36" height="340"/><rect x="764" y="640" width="48" height="14"/>
+    <path d="M360 980 L360 780 L430 730 L430 780 L500 730 L500 780 L570 730 L570 780 L640 730 L640 780 L710 730 L710 980 Z"/>
+    <rect x="860" y="800" width="120" height="180" rx="10"/><ellipse cx="920" cy="800" rx="60" ry="14"/>
+    <rect x="1000" y="830" width="110" height="150" rx="10"/><ellipse cx="1055" cy="830" rx="55" ry="13"/>
+    <rect x="40" y="820" width="200" height="160"/>
+    <rect x="0" y="880" width="1200" height="100"/>
+  </g>
+  <!-- jendela pabrik -->
+  <g fill="#f7e6a6" opacity=".55">
+    <rect x="390" y="840" width="34" height="22" rx="2"/><rect x="440" y="840" width="34" height="22" rx="2"/><rect x="490" y="840" width="34" height="22" rx="2"/>
+    <rect x="540" y="840" width="34" height="22" rx="2"/><rect x="590" y="840" width="34" height="22" rx="2"/><rect x="640" y="840" width="34" height="22" rx="2"/>
+    <rect x="70" y="850" width="30" height="20" rx="2"/><rect x="115" y="850" width="30" height="20" rx="2"/><rect x="160" y="850" width="30" height="20" rx="2"/>
+  </g>
+  <!-- rak pipa -->
+  <g stroke="#2a5446" stroke-width="10" fill="none">
+    <path d="M720 900 H1200"/><path d="M720 930 H1200"/>
+    <path d="M760 900 V980 M860 900 V980 M960 900 V980 M1060 900 V980 M1160 900 V980" stroke-width="8"/>
+  </g>
+
+  <!-- crane menara -->
+  <g stroke="#29503f" stroke-width="8" fill="none">
+    <path d="M1080 980 V430 M1110 980 V430"/>
+    <path d="M1080 470 L1110 430 M1080 520 L1110 470 M1080 570 L1110 520 M1080 620 L1110 570 M1080 670 L1110 620 M1080 720 L1110 670 M1080 770 L1110 720 M1080 820 L1110 770 M1080 870 L1110 820 M1080 920 L1110 870 M1080 970 L1110 920" stroke-width="4"/>
+    <path d="M820 430 H1200 M820 455 H1200" stroke-width="6"/>
+    <path d="M860 455 V560"/>
+  </g>
+  <rect x="842" y="560" width="36" height="26" fill="#29503f"/>
+
+  <!-- depan: tanah, pekerja dengan helm, kerucut -->
+  <path d="M0 980 H1200 V1400 H0 Z" fill="url(#near)"/>
+  <g fill="#0f2621">
+    <path d="M0 1040 L1200 1000 L1200 1030 L0 1075 Z" opacity=".6"/>
+  </g>
+  <!-- pekerja 1 -->
+  <g transform="translate(210 1040)">
+    <ellipse cx="0" cy="-160" rx="34" ry="14" fill="#f5c400"/>
+    <path d="M-30 -160 a30 30 0 0 1 60 0 Z" fill="#f5c400"/>
+    <circle cx="0" cy="-135" r="24" fill="#0c211c"/>
+    <path d="M-48 -100 Q0 -125 48 -100 L56 40 L-56 40 Z" fill="#0c211c"/>
+    <path d="M-40 -90 L-22 -90 L-26 30 L-46 30 Z M22 -90 L40 -90 L46 30 L26 30 Z" fill="#f5c400" opacity=".9"/>
+    <path d="M-44 -30 H44 V-18 H-44 Z" fill="#d9dfdc" opacity=".8"/>
+    <rect x="-44" y="40" width="36" height="130" fill="#0c211c"/><rect x="8" y="40" width="36" height="130" fill="#0c211c"/>
+  </g>
+  <!-- pekerja 2 menunjuk -->
+  <g transform="translate(360 1070)">
+    <path d="M-28 -150 a28 28 0 0 1 56 0 Z" fill="#ffffff"/>
+    <ellipse cx="0" cy="-150" rx="32" ry="12" fill="#ffffff"/>
+    <circle cx="0" cy="-126" r="22" fill="#0c211c"/>
+    <path d="M-44 -94 Q0 -116 44 -94 L50 36 L-50 36 Z" fill="#0c211c"/>
+    <path d="M40 -86 L130 -150 L140 -136 L52 -66 Z" fill="#0c211c"/>
+    <path d="M-36 -84 L-20 -84 L-24 26 L-42 26 Z M20 -84 L36 -84 L42 26 L24 26 Z" fill="#f5c400" opacity=".9"/>
+    <rect x="-40" y="36" width="32" height="120" fill="#0c211c"/><rect x="8" y="36" width="32" height="120" fill="#0c211c"/>
+  </g>
+  <!-- kerucut -->
+  <g transform="translate(560 1190)">
+    <path d="M-40 0 L-12 -110 L12 -110 L40 0 Z" fill="#e8742a"/>
+    <path d="M-30 -40 L30 -40 L25 -60 L-25 -60 Z M-20 -80 L20 -80 L16 -95 L-16 -95 Z" fill="#ffffff"/>
+    <rect x="-52" y="0" width="104" height="12" rx="3" fill="#c55a17"/>
+  </g>
+  <g transform="translate(700 1220)">
+    <path d="M-32 0 L-10 -88 L10 -88 L32 0 Z" fill="#e8742a"/>
+    <path d="M-24 -32 L24 -32 L20 -48 L-20 -48 Z" fill="#ffffff"/>
+    <rect x="-42" y="0" width="84" height="10" rx="3" fill="#c55a17"/>
+  </g>
+</svg>
