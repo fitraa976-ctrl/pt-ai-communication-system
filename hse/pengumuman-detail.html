@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Detail Pengumuman — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main id="app"><div class="loading">Memuat pengumuman…</div></main>
+
+  <dialog id="dlg-confirm" aria-labelledby="dlg-confirm-title">
+    <div class="dialog-head"><h2 id="dlg-confirm-title"></h2></div>
+    <div class="dialog-body" id="dlg-confirm-body"></div>
+    <div class="dialog-foot">
+      <button class="btn secondary" type="button" data-close>Batal</button>
+      <button class="btn" type="button" id="dlg-confirm-ok"></button>
+    </div>
+  </dialog>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, toast } = App;
+      const me = await App.guard({ roles: ["hse", "admin"] });
+      if (!me) return;
+      App.renderShell(me, "hse/pengumuman.html");
+      const canEdit = me.role === "hse";
+      const $ = (id) => document.getElementById(id);
+      document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+      const id = Number(new URLSearchParams(location.search).get("id"));
+      const app = $("app");
+
+      async function load() {
+        const [x, sec, tg, att, rec, cats, d, a, s, by] = await Promise.all([
+          sb.from("announcements").select("*").eq("id", id).maybeSingle(),
+          sb.from("announcement_secrets").select("phrase").eq("announcement_id", id).maybeSingle(),
+          sb.from("announcement_targets").select("target_type, target_id").eq("announcement_id", id),
+          sb.from("announcement_attachments").select("*").eq("announcement_id", id).order("id"),
+          sb.from("announcement_recipients").select("employee_id, version, delivered_at, opened_at, confirmed_at, wrong_attempts, employees(nik, full_name, position, status, departments(name), areas(name), shifts(name))").eq("announcement_id", id),
+          sb.from("categories").select("id, name"),
+          sb.from("departments").select("id, name"),
+          sb.from("areas").select("id, name"),
+          sb.from("shifts").select("id, name"),
+          sb.from("profiles").select("id, full_name"),
+        ]);
+        if (!x.data) {
+          app.innerHTML = `<div class="notice error">Pengumuman tidak ditemukan. <a href="pengumuman.html">Kembali ke daftar</a></div>`;
+          return;
+        }
+        if (x.data.status === "draft" && canEdit) {
+          location.replace(`pengumuman-form.html?id=${id}`);
+          return;
+        }
+        const master = { depts: d.data || [], areas: a.data || [], shifts: s.data || [] };
+        render({
+          ann: x.data, phrase: sec.data?.phrase, targets: tg.data || [], attachments: att.data || [],
+          recipients: rec.data || [], cat: (cats.data || []).find((c) => c.id === x.data.category_id)?.name,
+          master, people: by.data || [],
+        });
+      }
+
+      let filter = "all";
+      let state = null;
+
+      function recStatus(r, ann) {
+        if (r.confirmed_at) return { key: "confirmed", label: "Dikonfirmasi", badge: "green", at: r.confirmed_at };
+        if (r.opened_at) return ann.confirm_type === "open"
+          ? { key: "confirmed", label: "Sudah dibuka", badge: "green", at: r.opened_at }
+          : { key: "opened", label: "Dibuka, belum konfirmasi", badge: "yellow", at: r.opened_at };
+        return { key: "unopened", label: "Belum dibuka", badge: "red", at: null };
+      }
+
+      async function render(st) {
+        state = st;
+        const { ann, phrase, targets, attachments, recipients, cat, master, people } = st;
+        const total = recipients.length;
+        const opened = recipients.filter((r) => r.opened_at).length;
+        const done = recipients.filter((r) => recStatus(r, ann).key === "confirmed").length;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        const nameOf = (uid) => people.find((p) => p.id === uid)?.full_name || "–";
+        const links = await Ann.attachmentLinks(attachments);
+        const active = ann.status === "published" && !Ann.isExpired(ann);
+
+        const actions = canEdit ? `
+          ${ann.status === "published" ? `<a class="btn secondary" href="pengumuman-form.html?id=${ann.id}">Ubah</a>` : ""}
+          ${ann.status === "published" ? `<button class="btn secondary" type="button" data-act="archive">Arsipkan</button>` : ""}
+          ${ann.status === "archived" ? `<button class="btn secondary" type="button" data-act="unarchive">Tampilkan lagi</button>` : ""}
+          ${ann.status === "published" ? `<button class="btn" type="button" data-act="republish">Minta konfirmasi ulang</button>` : ""}` : "";
+
+        app.innerHTML = `
+          <p class="small" style="margin:0 0 .5rem"><a href="pengumuman.html">Semua pengumuman</a></p>
+          <div class="page-head">
+            <div>
+              <h1>${esc(ann.title)}</h1>
+              <div class="actions" style="margin-top:.25rem">${Ann.priorityBadge(ann.priority)} ${Ann.statusBadge(ann)} <span class="badge blue">${esc(cat || "Tanpa kategori")}</span>${ann.version > 1 ? ` <span class="badge grey">Versi ${ann.version}</span>` : ""}</div>
+              <ul class="meta-list">
+                <li>Diterbitkan ${fmtDateTime(ann.published_at)} oleh ${esc(nameOf(ann.published_by))}</li>
+                <li>${esc(Ann.expiryText(ann))}</li>
+                <li>Penerima: ${esc(Ann.targetSummary(ann, targets, master))}</li>
+                <li>Konfirmasi: ${esc(Ann.CONFIRM[ann.confirm_type])}${ann.confirm_type === "phrase" && phrase ? `, frasa <strong>${esc(phrase)}</strong>` : ""}</li>
+              </ul>
+            </div>
+            <div class="actions">${actions}</div>
+          </div>
+
+          ${ann.status === "archived" ? `<div class="notice info">Pengumuman ini diarsipkan: tidak tampil di inbox pekerja, tetapi tetap ada di riwayat mereka.</div>` : ""}
+          ${ann.status === "published" && Ann.isExpired(ann) ? `<div class="notice warn">Masa berlaku sudah habis. Pekerja yang belum konfirmasi tidak bisa mengonfirmasi lagi.</div>` : ""}
+
+          <div class="stats">
+            <div class="stat"><b>${total}</b><span>Penerima</span></div>
+            <div class="stat"><b>${opened}</b><span>Sudah membuka</span></div>
+            <div class="stat"><b>${done}</b><span>${ann.confirm_type === "open" ? "Selesai (dibuka)" : "Sudah konfirmasi"}</span></div>
+            <div class="stat ${total - done ? "bad" : ""}"><b>${total - done}</b><span>Belum tuntas (${100 - pct}%)</span></div>
+          </div>
+
+          <div class="steps">
+            <section class="panel">
+              <h2>Tampilan untuk pekerja</h2>
+              <div class="preview-card prio-${ann.priority}">
+                <div class="ann-body">${Ann.renderBody(ann.body)}</div>
+                ${Ann.attachmentsHtml(attachments, links)}
+              </div>
+            </section>
+
+            <section class="panel flush-mobile">
+              <h2>Status penerima</h2>
+              <div class="tabs" role="tablist" id="rtabs"></div>
+              <div class="table-wrap">
+                <table class="data">
+                  <thead><tr><th>Pekerja</th><th>Area dan shift</th><th>Status</th><th>Waktu</th></tr></thead>
+                  <tbody id="rrows"></tbody>
+                </table>
+              </div>
+              <p class="small muted" style="margin-top:.75rem">Rekap per area/shift, ekspor Excel, dan pengingat lewat WhatsApp hadir di tahap Monitoring.</p>
+            </section>
+          </div>`;
+
+        renderRecipients();
+        app.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => doAction(b.dataset.act)));
+      }
+
+      function renderRecipients() {
+        const { ann, recipients } = state;
+        const groups = [
+          ["all", "Semua"], ["unopened", "Belum dibuka"], ...(ann.confirm_type === "phrase" ? [["opened", "Belum konfirmasi"]] : []), ["confirmed", "Selesai"],
+        ];
+        $("rtabs").innerHTML = groups.map(([k, label]) => {
+          const n = k === "all" ? recipients.length : recipients.filter((r) => recStatus(r, ann).key === k).length;
+          return `<button role="tab" data-rf="${k}" aria-selected="${filter === k}">${label} (${n})</button>`;
+        }).join("");
+        $("rtabs").querySelectorAll("[data-rf]").forEach((b) => b.addEventListener("click", () => { filter = b.dataset.rf; renderRecipients(); }));
+
+        const order = { unopened: 0, opened: 1, confirmed: 2 };
+        const list = recipients
+          .map((r) => ({ r, st: recStatus(r, ann) }))
+          .filter(({ st }) => filter === "all" || st.key === filter)
+          .sort((x, y) => order[x.st.key] - order[y.st.key] || x.r.employees.full_name.localeCompare(y.r.employees.full_name));
+        $("rrows").innerHTML = list.length ? list.map(({ r, st }) => {
+          const e = r.employees;
+          return `<tr>
+            <td data-label="Pekerja"><div><strong>${esc(e.full_name)}</strong><br><span class="nik small">${esc(e.nik)}</span>${e.status !== "Aktif" ? ` <span class="badge grey">Nonaktif</span>` : ""}</div></td>
+            <td data-label="Area dan shift"><div>${esc(e.areas?.name || "–")}<br><span class="muted small">${esc(e.shifts?.name || "–")}</span></div></td>
+            <td data-label="Status"><div><span class="badge ${st.badge}">${st.label}</span>${r.wrong_attempts ? `<br><span class="muted small">${r.wrong_attempts}× frasa salah</span>` : ""}</div></td>
+            <td data-label="Waktu">${st.at ? fmtDateTime(st.at) : "–"}</td>
+          </tr>`;
+        }).join("") : `<tr><td colspan="4" class="empty">Tidak ada penerima di kelompok ini.</td></tr>`;
+      }
+
+      function confirmDialog({ title, body, okText, danger = false }) {
+        return new Promise((resolve) => {
+          $("dlg-confirm-title").textContent = title;
+          $("dlg-confirm-body").innerHTML = body;
+          const ok = $("dlg-confirm-ok");
+          ok.textContent = okText;
+          ok.className = "btn" + (danger ? " danger" : "");
+          const dlg = $("dlg-confirm");
+          ok.onclick = () => { dlg.close(); resolve(true); };
+          dlg.onclose = () => resolve(false);
+          dlg.showModal();
+        });
+      }
+
+      async function doAction(act) {
+        const { ann } = state;
+        let yes = false, call = null, done = "";
+        if (act === "archive") {
+          yes = await confirmDialog({ title: "Arsipkan pengumuman?", okText: "Arsipkan",
+            body: "<p>Pengumuman hilang dari inbox pekerja, tetapi tetap tersimpan di riwayat. Pekerja yang belum konfirmasi tidak akan diingatkan lagi.</p>" });
+          call = () => sb.rpc("set_announcement_archived", { p_id: ann.id, p_archived: true });
+          done = "Pengumuman diarsipkan.";
+        } else if (act === "unarchive") {
+          yes = await confirmDialog({ title: "Tampilkan lagi?", okText: "Tampilkan lagi", body: "<p>Pengumuman kembali muncul di inbox penerima.</p>" });
+          call = () => sb.rpc("set_announcement_archived", { p_id: ann.id, p_archived: false });
+          done = "Pengumuman ditampilkan lagi.";
+        } else if (act === "republish") {
+          yes = await confirmDialog({ title: "Minta konfirmasi ulang?", okText: "Minta konfirmasi ulang", danger: true,
+            body: "<p>Semua status dibuka dan konfirmasi direset. Seluruh penerima harus membaca dan mengonfirmasi lagi. Gunakan ini bila isi pengumuman berubah penting atau perlu penegasan ulang.</p>" });
+          call = () => sb.rpc("republish_announcement", { p_id: ann.id });
+          done = "Konfirmasi direset. Penerima diminta mengonfirmasi lagi.";
+        }
+        if (!yes) return;
+        const { error } = await call();
+        if (error) return toast(error.message, "error");
+        toast(done);
+        await load();
+      }
+
+      await load();
+    })();
+  </script>
+</body>
+</html>

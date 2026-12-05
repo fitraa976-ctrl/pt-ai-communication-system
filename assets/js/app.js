@@ -123,11 +123,13 @@
   const NAV = {
     admin: [
       { href: "admin/index.html", label: "Kelola Akun" },
+      { href: "hse/pengumuman.html", label: "Pengumuman" },
       { href: "hse/karyawan.html", label: "Data Karyawan" },
       { href: "admin/audit.html", label: "Audit Log" },
     ],
     hse: [
       { href: "hse/index.html", label: "Dashboard" },
+      { href: "hse/pengumuman.html", label: "Pengumuman" },
       { href: "hse/karyawan.html", label: "Data Karyawan" },
       { href: "hse/master.html", label: "Master Data" },
     ],

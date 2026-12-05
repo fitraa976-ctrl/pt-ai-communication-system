@@ -38,14 +38,23 @@
       </section>
     </div>
 
-    <div class="notice info" style="margin-top:1rem">
-      Modul Pengumuman dan Monitoring Konfirmasi sedang dibangun dan akan muncul di menu ini.
-    </div>
+    <section class="panel" style="margin-top:1rem">
+      <div class="page-head" style="margin-bottom:.5rem">
+        <div><h2 style="margin:0">Pengumuman aktif</h2></div>
+        <a class="btn small" href="pengumuman-form.html">Buat pengumuman</a>
+      </div>
+      <div class="table-wrap">
+        <table class="data"><thead><tr><th>Pengumuman</th><th>Prioritas</th><th>Konfirmasi</th></tr></thead>
+        <tbody id="ann-rows"><tr><td colspan="3" class="loading">Memuat…</td></tr></tbody></table>
+      </div>
+      <p class="small" style="margin:.75rem 0 0"><a href="pengumuman.html">Lihat semua pengumuman</a></p>
+    </section>
   </main>
 
   <script src="../assets/js/vendor/supabase.js"></script>
   <script src="../assets/js/config.js"></script>
   <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
   <script>
     (async () => {
       const { sb, esc } = App;
@@ -54,9 +63,11 @@
       App.renderShell(me, "hse/index.html");
       document.getElementById("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
 
-      const [emp, prof] = await Promise.all([
+      const [emp, prof, ann, rec] = await Promise.all([
         sb.from("employees").select("id, status, departments(name), areas(name), shifts(name)"),
         sb.from("profiles").select("employee_id, role, is_active"),
+        sb.from("announcements").select("id, title, priority, confirm_type, status, expires_at, published_at").eq("status", "published").order("published_at", { ascending: false }),
+        sb.from("announcement_recipients").select("announcement_id, opened_at, confirmed_at"),
       ]);
       if (emp.error || prof.error) {
         document.getElementById("stats").innerHTML = `<div class="notice error">Data gagal dimuat. Muat ulang halaman.</div>`;
@@ -68,10 +79,31 @@
       const workerAccounts = prof.data.filter((p) => p.role === "employee" && p.is_active).length;
       const noAccount = active.filter((e) => !withAccount.has(e.id)).length;
 
+      const activeAnn = (ann.data || []).filter((a) => !Ann.isExpired(a));
+      const prog = {};
+      (rec.data || []).forEach((r) => {
+        const x = (prog[r.announcement_id] = prog[r.announcement_id] || { total: 0, opened: 0, confirmed: 0 });
+        x.total++; if (r.opened_at) x.opened++; if (r.confirmed_at) x.confirmed++;
+      });
+      const doneOf = (a) => { const x = prog[a.id] || { total: 0, opened: 0, confirmed: 0 }; return { total: x.total, done: a.confirm_type === "open" ? x.opened : x.confirmed }; };
+      const highOpen = activeAnn.filter((a) => a.priority === "HIGH" && doneOf(a).done < doneOf(a).total).length;
+
       document.getElementById("stats").innerHTML = `
+        <div class="stat"><b>${activeAnn.length}</b><span>Pengumuman aktif</span></div>
+        <div class="stat ${highOpen ? "bad" : ""}"><b>${highOpen}</b><span>Prioritas tinggi belum tuntas</span></div>
         <div class="stat"><b>${active.length}</b><span>Karyawan aktif</span></div>
         <div class="stat"><b>${workerAccounts}</b><span>Akun pekerja aktif</span></div>
         <div class="stat warn"><b>${noAccount}</b><span>Karyawan aktif belum punya akun</span></div>`;
+
+      const prioOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+      const top = activeAnn.slice().sort((a, b) => prioOrder[a.priority] - prioOrder[b.priority]).slice(0, 6);
+      document.getElementById("ann-rows").innerHTML = top.length ? top.map((a) => {
+        const x = doneOf(a); const pct = x.total ? Math.round(x.done / x.total * 100) : 0;
+        return `<tr class="${a.priority === "HIGH" ? "prio-high" : ""}">
+          <td data-label="Pengumuman"><a class="ann-title" href="pengumuman-detail.html?id=${a.id}">${esc(a.title)}</a></td>
+          <td data-label="Prioritas"><div>${Ann.priorityBadge(a.priority)}</div></td>
+          <td data-label="Konfirmasi"><div><div class="progress"><span style="width:${pct}%"></span></div><div class="progress-text">${x.done} dari ${x.total} (${pct}%)</div></div></td></tr>`;
+      }).join("") : `<tr><td colspan="3" class="empty">Belum ada pengumuman aktif.</td></tr>`;
 
       function group(key) {
         const m = new Map();

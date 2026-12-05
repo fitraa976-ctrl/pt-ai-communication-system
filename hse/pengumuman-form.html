@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Buat Pengumuman — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:880px">
+    <div class="page-head">
+      <div>
+        <h1 id="page-title">Buat pengumuman</h1>
+        <p id="page-sub">Simpan sebagai draft dulu, lalu terbitkan saat sudah siap.</p>
+      </div>
+      <a class="btn secondary" href="pengumuman.html" id="btn-back">Kembali</a>
+    </div>
+
+    <div id="form-msg" class="notice hidden" role="alert"></div>
+
+    <form class="panel" id="form" novalidate>
+      <section class="form-section">
+        <h2>Isi pengumuman</h2>
+        <div class="field">
+          <label for="title">Judul</label>
+          <input id="title" type="text" maxlength="200" required placeholder="Contoh: Wajib APD lengkap di Area Produksi B mulai Senin">
+        </div>
+        <div class="field">
+          <label for="category">Kategori</label>
+          <select id="category" required></select>
+        </div>
+        <div class="field">
+          <span class="label-like" style="display:block;font-weight:600;margin-bottom:.35rem">Prioritas</span>
+          <div class="choice-grid" id="priority"></div>
+        </div>
+        <div class="field">
+          <label for="body">Isi</label>
+          <textarea id="body" rows="10" required placeholder="Tulis informasinya dengan jelas: apa, di mana, kapan berlaku, dan apa yang harus dilakukan pekerja."></textarea>
+          <div class="hint"><span id="body-count">0</span> karakter. Pisahkan paragraf dengan baris kosong.</div>
+        </div>
+        <div class="field">
+          <label for="files">Lampiran</label>
+          <input id="files" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp">
+          <div class="hint">PDF atau gambar (misalnya SOP, JSA, denah jalur evakuasi). Maksimal 10 MB per file.</div>
+          <ul class="attach-list" id="attach-list"></ul>
+        </div>
+      </section>
+
+      <section class="form-section" id="target-section">
+        <h2>Penerima</h2>
+        <div class="choice-grid" style="margin-bottom:1rem">
+          <label class="choice"><input type="radio" name="target_mode" value="all"><span><strong>Semua karyawan aktif</strong><small>Seluruh pekerja menerima pengumuman ini.</small></span></label>
+          <label class="choice"><input type="radio" name="target_mode" value="group" checked><span><strong>Pilih kelompok</strong><small>Berdasarkan department, area, shift, atau orang tertentu.</small></span></label>
+        </div>
+        <div id="group-fields">
+          <p class="small muted">Dalam satu kelompok cukup salah satu cocok. Antar kelompok harus cocok semua. Contoh: Area Produksi B + Shift 3 = pekerja Area Produksi B yang masuk Shift 3.</p>
+          <div class="target-group"><h3>Department</h3><div class="check-list" id="t-dept"></div></div>
+          <div class="target-group"><h3>Area kerja</h3><div class="check-list" id="t-area"></div></div>
+          <div class="target-group"><h3>Shift</h3><div class="check-list" id="t-shift"></div></div>
+          <div class="target-group">
+            <h3>Tambahan orang tertentu</h3>
+            <div class="input-row">
+              <input type="text" id="emp-search" list="emp-options" placeholder="Ketik nama atau NIK, lalu pilih" autocomplete="off">
+              <button class="btn secondary" type="button" id="emp-add">Tambah</button>
+            </div>
+            <datalist id="emp-options"></datalist>
+            <div class="chips" id="emp-chips"></div>
+          </div>
+        </div>
+        <div id="target-locked" class="hidden"></div>
+      </section>
+
+      <section class="form-section">
+        <h2>Konfirmasi dan masa berlaku</h2>
+        <div class="choice-grid" id="confirm-choice" style="margin-bottom:1rem">
+          <label class="choice"><input type="radio" name="confirm" value="phrase" checked><span><strong>Wajib ketik frasa</strong><small>Pekerja mengetik frasa yang ada di isi pengumuman. Cocok untuk instruksi dan Safety Alert.</small></span></label>
+          <label class="choice"><input type="radio" name="confirm" value="open"><span><strong>Cukup dibuka</strong><small>Dianggap selesai saat pekerja membuka pengumuman. Cocok untuk info rutin.</small></span></label>
+        </div>
+        <div class="field" id="phrase-field">
+          <label for="phrase">Frasa konfirmasi</label>
+          <div class="input-row">
+            <input id="phrase" type="text" maxlength="100" autocomplete="off" placeholder="Contoh: APD LENGKAP">
+            <button class="btn secondary" type="button" id="phrase-insert">Sisipkan ke isi</button>
+          </div>
+          <div class="hint" id="phrase-hint">Huruf besar/kecil dan spasi berlebih diabaikan saat diperiksa. Frasa harus tertulis di isi agar pekerja membacanya sampai selesai.</div>
+        </div>
+        <div class="field">
+          <label for="expires">Berlaku sampai (boleh dikosongkan)</label>
+          <input id="expires" type="datetime-local">
+          <div class="hint">Setelah lewat, pengumuman tetap tersimpan di riwayat pekerja tetapi tidak bisa dikonfirmasi lagi.</div>
+        </div>
+      </section>
+
+      <div class="recipient-count" id="recipient-bar">
+        <span>Penerima: <b id="rc-n">0</b> karyawan aktif</span>
+        <span class="actions" id="form-actions"></span>
+      </div>
+    </form>
+  </main>
+
+  <dialog id="dlg-publish" aria-labelledby="dlg-publish-title" style="width:min(560px, calc(100vw - 2rem))">
+    <div class="dialog-head"><h2 id="dlg-publish-title">Terbitkan pengumuman?</h2></div>
+    <div class="dialog-body" id="dlg-publish-body"></div>
+    <div class="dialog-foot">
+      <button class="btn secondary" type="button" data-close>Periksa lagi</button>
+      <button class="btn" type="button" id="dlg-publish-ok">Terbitkan</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-list" aria-labelledby="dlg-list-title" style="width:min(640px, calc(100vw - 2rem))">
+    <div class="dialog-head"><h2 id="dlg-list-title">Daftar penerima</h2></div>
+    <div class="dialog-body" id="dlg-list-body" style="max-height:60vh;overflow:auto"></div>
+    <div class="dialog-foot"><button class="btn" type="button" data-close>Tutup</button></div>
+  </dialog>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, toast, go } = App;
+      const me = await App.guard({ roles: ["hse"] });
+      if (!me) return;
+      App.renderShell(me, "hse/pengumuman.html");
+      const $ = (id) => document.getElementById(id);
+      document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+      const id = Number(new URLSearchParams(location.search).get("id")) || null;
+      let ann = null, secret = null, targets = [], attachments = [];
+      let pendingFiles = [];
+      let selEmployees = [];
+
+      const [cats, emps, d, a, s] = await Promise.all([
+        sb.from("categories").select("id, name, is_active").order("id"),
+        sb.from("employees").select("id, nik, full_name, status, department_id, area_id, shift_id, position").order("full_name"),
+        sb.from("departments").select("id, name, is_active").order("name"),
+        sb.from("areas").select("id, name, is_active").order("name"),
+        sb.from("shifts").select("id, name, is_active").order("name"),
+      ]);
+      const master = { depts: d.data || [], areas: a.data || [], shifts: s.data || [] };
+      const employees = emps.data || [];
+
+      if (id) {
+        const [x, sec, tg, att] = await Promise.all([
+          sb.from("announcements").select("*").eq("id", id).maybeSingle(),
+          sb.from("announcement_secrets").select("phrase").eq("announcement_id", id).maybeSingle(),
+          sb.from("announcement_targets").select("target_type, target_id").eq("announcement_id", id),
+          sb.from("announcement_attachments").select("*").eq("announcement_id", id).order("id"),
+        ]);
+        if (!x.data) {
+          document.querySelector("main").innerHTML = `<div class="notice error">Pengumuman tidak ditemukan. <a href="pengumuman.html">Kembali ke daftar</a></div>`;
+          return;
+        }
+        ann = x.data; secret = sec.data?.phrase || ""; targets = tg.data || []; attachments = att.data || [];
+      }
+      const published = ann && ann.status !== "draft";
+
+      // ---------- Isi formulir ----------
+      $("category").innerHTML = `<option value="">Pilih kategori…</option>` +
+        (cats.data || []).filter((c) => c.is_active || c.id === ann?.category_id).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+      $("priority").innerHTML = Object.entries(Ann.PRIORITY).map(([k, p]) => `
+        <label class="choice prio-${k}"><input type="radio" name="priority" value="${k}"><span><strong>${p.label}</strong><small>${p.hint}</small></span></label>`).join("");
+
+      const checks = (box, list, type) => {
+        const chosen = targets.filter((t) => t.target_type === type).map((t) => t.target_id);
+        $(box).innerHTML = list.filter((x) => x.is_active || chosen.includes(x.id)).map((x) => `
+          <label><input type="checkbox" value="${x.id}" ${chosen.includes(x.id) ? "checked" : ""}> ${esc(x.name)}</label>`).join("") || `<span class="muted small">Belum ada data.</span>`;
+      };
+      checks("t-dept", master.depts, "department");
+      checks("t-area", master.areas, "area");
+      checks("t-shift", master.shifts, "shift");
+      selEmployees = targets.filter((t) => t.target_type === "employee").map((t) => t.target_id);
+      $("emp-options").innerHTML = employees.filter((e) => e.status === "Aktif")
+        .map((e) => `<option value="${esc(e.nik)} — ${esc(e.full_name)}"></option>`).join("");
+
+      $("title").value = ann?.title || "";
+      $("category").value = ann?.category_id || "";
+      document.querySelector(`input[name=priority][value=${ann?.priority || "MEDIUM"}]`).checked = true;
+      $("body").value = ann?.body || "";
+      document.querySelector(`input[name=target_mode][value=${ann?.target_all ? "all" : "group"}]`).checked = true;
+      document.querySelector(`input[name=confirm][value=${ann?.confirm_type || "phrase"}]`).checked = true;
+      $("phrase").value = secret || "";
+      if (ann?.expires_at) {
+        const dt = new Date(ann.expires_at);
+        const local = new Date(dt.getTime() - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        $("expires").value = local;
+      }
+
+      if (ann) {
+        $("page-title").textContent = published ? "Ubah pengumuman" : "Lanjutkan draft";
+        $("btn-back").href = published ? `pengumuman-detail.html?id=${id}` : "pengumuman.html?tab=draft";
+      }
+      if (published) {
+        $("page-sub").textContent = "Pengumuman ini sudah terbit. Penerima dan jenis konfirmasi tidak bisa diubah.";
+        $("group-fields").classList.add("hidden");
+        document.querySelectorAll("input[name=target_mode], input[name=confirm]").forEach((x) => (x.disabled = true));
+        $("target-locked").classList.remove("hidden");
+        $("target-locked").innerHTML = `<div class="notice info">Penerima: <strong>${esc(Ann.targetSummary(ann, targets, master))}</strong>. Untuk menjangkau kelompok lain, buat pengumuman baru.</div>`;
+      }
+
+      // ---------- Penerima ----------
+      const checkedIds = (box) => [...document.querySelectorAll(`#${box} input:checked`)].map((x) => Number(x.value));
+      function selection() {
+        return {
+          all: document.querySelector("input[name=target_mode]:checked").value === "all",
+          departments: checkedIds("t-dept"),
+          areas: checkedIds("t-area"),
+          shifts: checkedIds("t-shift"),
+          employees: selEmployees,
+        };
+      }
+      function renderChips() {
+        $("emp-chips").innerHTML = selEmployees.map((eid) => {
+          const e = employees.find((x) => x.id === eid);
+          return `<span class="chip">${esc(e ? `${e.full_name} (${e.nik})` : `#${eid}`)}<button type="button" data-remove="${eid}" aria-label="Hapus ${esc(e?.full_name || "")}">×</button></span>`;
+        }).join("");
+      }
+      function updateCount() {
+        const isAll = selection().all;
+        $("group-fields").classList.toggle("hidden", isAll || published);
+        if (published) {
+          $("rc-n").textContent = ann._recipients ?? "–";
+          return;
+        }
+        $("rc-n").textContent = Ann.resolveRecipients(employees, selection()).length;
+      }
+      if (published) {
+        const { count } = await sb.from("announcement_recipients").select("*", { count: "exact", head: true }).eq("announcement_id", id);
+        ann._recipients = count;
+      }
+
+      function addEmployee() {
+        const v = $("emp-search").value.trim().toLowerCase();
+        if (!v) return;
+        const nik = v.split(" — ")[0];
+        const e = employees.find((x) => x.status === "Aktif" && (x.nik.toLowerCase() === nik || x.full_name.toLowerCase() === v));
+        if (!e) return toast("Karyawan aktif tidak ditemukan. Pilih dari daftar saran.", "error");
+        if (!selEmployees.includes(e.id)) selEmployees.push(e.id);
+        $("emp-search").value = "";
+        renderChips();
+        updateCount();
+      }
+      $("emp-add").addEventListener("click", addEmployee);
+      $("emp-search").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addEmployee(); } });
+      $("emp-search").addEventListener("change", addEmployee);
+      $("emp-chips").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-remove]");
+        if (!b) return;
+        selEmployees = selEmployees.filter((x) => x !== Number(b.dataset.remove));
+        renderChips();
+        updateCount();
+      });
+      document.querySelectorAll("input[name=target_mode]").forEach((x) => x.addEventListener("change", updateCount));
+      ["t-dept", "t-area", "t-shift"].forEach((box) => $(box).addEventListener("change", updateCount));
+
+      // ---------- Konfirmasi ----------
+      function syncConfirm() {
+        const phrase = document.querySelector("input[name=confirm]:checked").value === "phrase";
+        $("phrase-field").classList.toggle("hidden", !phrase);
+      }
+      document.querySelectorAll("input[name=confirm]").forEach((x) => x.addEventListener("change", syncConfirm));
+      $("phrase-insert").addEventListener("click", () => {
+        const p = $("phrase").value.trim();
+        if (!p) return toast("Isi frasanya dulu.", "error");
+        const body = $("body").value.replace(/\s+$/, "");
+        $("body").value = `${body}\n\nSetelah membaca, ketik frasa berikut untuk konfirmasi: ${p}`;
+        $("body").dispatchEvent(new Event("input"));
+        toast("Frasa disisipkan di akhir isi.");
+      });
+      $("body").addEventListener("input", () => ($("body-count").textContent = $("body").value.length));
+      $("body-count").textContent = $("body").value.length;
+
+      // ---------- Lampiran ----------
+      async function renderAttachments() {
+        const links = await Ann.attachmentLinks(attachments);
+        const saved = attachments.map((f) => `<li><div class="attach-row">
+            <span class="attach-type">${f.mime_type === "application/pdf" ? "PDF" : "Gambar"}</span>
+            <span><a href="${esc(links[f.path] || "#")}" target="_blank" rel="noopener">${esc(f.file_name)}</a></span>
+            <span class="muted small">${Ann.fileSize(f.size_bytes)}</span>
+            <button class="btn secondary small" type="button" data-del-att="${f.id}">Hapus</button></div></li>`);
+        const pending = pendingFiles.map((f, i) => `<li><div class="attach-row">
+            <span class="attach-type">${f.type === "application/pdf" ? "PDF" : "Gambar"}</span>
+            <span>${esc(f.name)} <span class="badge yellow">Belum disimpan</span></span>
+            <span class="muted small">${Ann.fileSize(f.size)}</span>
+            <button class="btn secondary small" type="button" data-del-pending="${i}">Batal</button></div></li>`);
+        $("attach-list").innerHTML = saved.concat(pending).join("");
+      }
+      $("files").addEventListener("change", () => {
+        for (const f of $("files").files) {
+          if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(f.type)) { toast(`${f.name}: hanya PDF, JPG, PNG, atau WEBP.`, "error"); continue; }
+          if (f.size > 10 * 1024 * 1024) { toast(`${f.name}: lebih dari 10 MB.`, "error"); continue; }
+          pendingFiles.push(f);
+        }
+        $("files").value = "";
+        renderAttachments();
+      });
+      $("attach-list").addEventListener("click", async (e) => {
+        const p = e.target.closest("[data-del-pending]");
+        if (p) { pendingFiles.splice(Number(p.dataset.delPending), 1); return renderAttachments(); }
+        const b = e.target.closest("[data-del-att]");
+        if (!b) return;
+        const f = attachments.find((x) => x.id === Number(b.dataset.delAtt));
+        if (!f || !confirm(`Hapus lampiran ${f.file_name}?`)) return;
+        await sb.storage.from(Ann.FILES_BUCKET).remove([f.path]);
+        const { error } = await sb.from("announcement_attachments").delete().eq("id", f.id);
+        if (error) return toast("Lampiran gagal dihapus: " + error.message, "error");
+        attachments = attachments.filter((x) => x.id !== f.id);
+        renderAttachments();
+        toast("Lampiran dihapus.");
+      });
+
+      // ---------- Simpan ----------
+      function showMsg(text, type = "error") {
+        $("form-msg").innerHTML = text;
+        $("form-msg").className = "notice " + type;
+        $("form-msg").scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+
+      function collect() {
+        const sel = selection();
+        return {
+          row: {
+            title: $("title").value.trim(),
+            category_id: Number($("category").value) || null,
+            priority: document.querySelector("input[name=priority]:checked").value,
+            body: $("body").value.trim(),
+            confirm_type: document.querySelector("input[name=confirm]:checked").value,
+            target_all: sel.all,
+            expires_at: $("expires").value ? new Date($("expires").value).toISOString() : null,
+          },
+          sel,
+          phrase: $("phrase").value.trim(),
+        };
+      }
+
+      function validate({ row, sel, phrase }, forPublish) {
+        const errs = [];
+        if (row.title.length < 3) errs.push("Judul minimal 3 karakter.");
+        if (forPublish) {
+          if (!row.category_id) errs.push("Pilih kategori.");
+          if (row.body.length < 10) errs.push("Isi pengumuman terlalu pendek.");
+          if (row.confirm_type === "phrase" && phrase.length < 2) errs.push("Isi frasa konfirmasi (minimal 2 karakter).");
+          if (!published && Ann.resolveRecipients(employees, sel).length === 0) errs.push("Belum ada penerima. Pilih semua karyawan atau minimal satu kelompok/orang.");
+          if (row.expires_at && new Date(row.expires_at) <= new Date()) errs.push("Tanggal berlaku sampai sudah lewat.");
+        }
+        return errs;
+      }
+
+      async function save({ forPublish = false } = {}) {
+        const data = collect();
+        const errs = validate(data, forPublish);
+        if (errs.length) { showMsg(`<strong>Periksa lagi:</strong><ul class="msg-list">${errs.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`); return null; }
+        $("form-msg").className = "notice hidden";
+
+        const { row, sel, phrase } = data;
+        let annId = id || ann?.id;
+        if (published) { delete row.confirm_type; delete row.target_all; }
+
+        if (annId) {
+          const { error } = await sb.from("announcements").update(row).eq("id", annId);
+          if (error) throw new Error(error.message);
+        } else {
+          const { data: created, error } = await sb.from("announcements").insert(row).select("*").single();
+          if (error) throw new Error(error.message);
+          annId = created.id;
+          ann = created;
+        }
+
+        // Frasa
+        if ((published ? ann.confirm_type : row.confirm_type) === "phrase" && phrase) {
+          const { error } = await sb.from("announcement_secrets").upsert({ announcement_id: annId, phrase });
+          if (error) throw new Error("Frasa gagal disimpan: " + error.message);
+        }
+
+        // Target (hanya draft)
+        if (!published) {
+          const { error: delErr } = await sb.from("announcement_targets").delete().eq("announcement_id", annId);
+          if (delErr) throw new Error(delErr.message);
+          if (!sel.all) {
+            const rows = [
+              ...sel.departments.map((x) => ({ announcement_id: annId, target_type: "department", target_id: x })),
+              ...sel.areas.map((x) => ({ announcement_id: annId, target_type: "area", target_id: x })),
+              ...sel.shifts.map((x) => ({ announcement_id: annId, target_type: "shift", target_id: x })),
+              ...sel.employees.map((x) => ({ announcement_id: annId, target_type: "employee", target_id: x })),
+            ];
+            if (rows.length) {
+              const { error } = await sb.from("announcement_targets").insert(rows);
+              if (error) throw new Error("Target gagal disimpan: " + error.message);
+            }
+          }
+        }
+
+        // Lampiran baru
+        for (const f of pendingFiles) {
+          const safe = f.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80);
+          const path = `${annId}/${Date.now()}-${safe}`;
+          const up = await sb.storage.from(Ann.FILES_BUCKET).upload(path, f, { contentType: f.type });
+          if (up.error) throw new Error(`Lampiran ${f.name} gagal diunggah: ${up.error.message}`);
+          const { data: att, error } = await sb.from("announcement_attachments")
+            .insert({ announcement_id: annId, file_name: f.name, path, size_bytes: f.size, mime_type: f.type }).select("*").single();
+          if (error) throw new Error(error.message);
+          attachments.push(att);
+        }
+        pendingFiles = [];
+        renderAttachments();
+        return annId;
+      }
+
+      function busy(on) {
+        document.querySelectorAll("#form-actions button").forEach((b) => (b.disabled = on));
+      }
+
+      function actionsHtml() {
+        if (!ann || ann.status === "draft") {
+          return `${ann ? `<button class="btn secondary" type="button" id="act-delete">Hapus draft</button>` : ""}
+            <button class="btn secondary" type="button" id="act-draft">Simpan draft</button>
+            <button class="btn" type="button" id="act-publish">Terbitkan…</button>`;
+        }
+        return `<button class="btn secondary" type="button" id="act-save">Simpan perubahan kecil</button>
+          <button class="btn" type="button" id="act-republish">Simpan & minta konfirmasi ulang</button>`;
+      }
+      $("form-actions").innerHTML = actionsHtml();
+
+      $("form-actions").addEventListener("click", async (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+
+        if (b.id === "act-draft" || b.id === "act-save") {
+          busy(true);
+          try {
+            if (b.id === "act-save" && secret && $("phrase").value.trim() !== secret) {
+              showMsg("Frasa diubah. Pakai tombol <strong>Simpan & minta konfirmasi ulang</strong> agar semua pekerja mengonfirmasi dengan frasa baru.", "warn");
+              return;
+            }
+            const annId = await save();
+            if (!annId) return;
+            toast(b.id === "act-draft" ? "Draft disimpan." : "Perubahan disimpan. Konfirmasi pekerja tidak direset.");
+            if (b.id === "act-draft" && !id) history.replaceState(null, "", `?id=${annId}`);
+            if (b.id === "act-save") setTimeout(() => go(`hse/pengumuman-detail.html?id=${annId}`), 600);
+            else { $("form-actions").innerHTML = actionsHtml(); }
+          } catch (err) {
+            showMsg("Gagal menyimpan: " + esc(err.message));
+          } finally { busy(false); }
+        }
+
+        if (b.id === "act-delete") {
+          if (!confirm("Hapus draft ini? Lampirannya ikut dihapus.")) return;
+          busy(true);
+          if (attachments.length) await sb.storage.from(Ann.FILES_BUCKET).remove(attachments.map((x) => x.path));
+          const { error } = await sb.from("announcements").delete().eq("id", ann.id);
+          busy(false);
+          if (error) return showMsg("Draft gagal dihapus: " + esc(error.message));
+          toast("Draft dihapus.");
+          setTimeout(() => go("hse/pengumuman.html?tab=draft"), 500);
+        }
+
+        if (b.id === "act-publish" || b.id === "act-republish") {
+          const data = collect();
+          const errs = validate(data, true);
+          if (errs.length) return showMsg(`<strong>Belum bisa diterbitkan:</strong><ul class="msg-list">${errs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
+          const recipients = published ? ann._recipients : Ann.resolveRecipients(employees, data.sel).length;
+          const confirmType = published ? ann.confirm_type : data.row.confirm_type;
+          const phraseMissing = confirmType === "phrase" && !data.row.body.toLowerCase().includes(data.phrase.toLowerCase());
+          $("dlg-publish-title").textContent = published ? "Terbitkan ulang?" : "Terbitkan pengumuman?";
+          $("dlg-publish-body").innerHTML = `
+            <dl class="kv">
+              <dt>Judul</dt><dd>${esc(data.row.title)}</dd>
+              <dt>Prioritas</dt><dd>${Ann.priorityBadge(data.row.priority)}</dd>
+              <dt>Penerima</dt><dd>${recipients} karyawan aktif ${published ? "" : `<button class="btn secondary small" type="button" id="show-list">Lihat daftar</button>`}</dd>
+              <dt>Konfirmasi</dt><dd>${esc(Ann.CONFIRM[confirmType])}${confirmType === "phrase" ? `: <strong>${esc(data.phrase)}</strong>` : ""}</dd>
+              <dt>Masa berlaku</dt><dd>${data.row.expires_at ? App.fmtDateTime(data.row.expires_at) : "Tanpa batas waktu"}</dd>
+            </dl>
+            ${published ? `<div class="notice warn" style="margin-top:1rem">Semua status dibuka dan konfirmasi akan direset. Seluruh penerima harus membaca dan mengonfirmasi lagi. Karyawan aktif baru yang cocok dengan target ikut menerima.</div>` : ""}
+            ${phraseMissing ? `<div class="notice warn" style="margin-top:1rem">Frasa <strong>${esc(data.phrase)}</strong> tidak ditemukan di isi pengumuman. Pekerja tidak akan tahu frasanya, kecuali Anda menyampaikannya langsung (misalnya saat safety briefing).</div>` : ""}`;
+          $("dlg-publish-ok").textContent = published ? "Terbitkan ulang" : "Terbitkan sekarang";
+          $("dlg-publish").showModal();
+          const list = $("show-list");
+          if (list) list.addEventListener("click", () => {
+            const people = Ann.resolveRecipients(employees, data.sel);
+            $("dlg-list-body").innerHTML = `<table class="data"><thead><tr><th>Nama</th><th>NIK</th><th>Jabatan</th></tr></thead><tbody>${
+              people.map((p) => `<tr><td data-label="Nama">${esc(p.full_name)}</td><td data-label="NIK">${esc(p.nik)}</td><td data-label="Jabatan">${esc(p.position || "–")}</td></tr>`).join("")}</tbody></table>`;
+            $("dlg-list").showModal();
+          });
+        }
+      });
+
+      $("dlg-publish-ok").addEventListener("click", async () => {
+        const ok = $("dlg-publish-ok");
+        ok.disabled = true;
+        ok.textContent = "Menerbitkan…";
+        try {
+          const annId = await save({ forPublish: true });
+          if (!annId) { $("dlg-publish").close(); return; }
+          const rpc = published ? "republish_announcement" : "publish_announcement";
+          const { data: n, error } = await sb.rpc(rpc, { p_id: annId });
+          if (error) throw new Error(error.message);
+          $("dlg-publish").close();
+          toast(published ? `Diterbitkan ulang ke ${n} karyawan.` : `Diterbitkan ke ${n} karyawan.`);
+          setTimeout(() => go(`hse/pengumuman-detail.html?id=${annId}`), 700);
+        } catch (err) {
+          $("dlg-publish").close();
+          showMsg("Gagal menerbitkan: " + esc(err.message));
+        } finally {
+          ok.disabled = false;
+          ok.textContent = published ? "Terbitkan ulang" : "Terbitkan sekarang";
+        }
+      });
+
+      renderChips();
+      syncConfirm();
+      updateCount();
+      renderAttachments();
+    })();
+  </script>
+</body>
+</html>

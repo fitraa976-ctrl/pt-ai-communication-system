@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pengumuman — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Pengumuman</h1>
+        <p id="subtitle">Informasi K3 yang diterbitkan ke pekerja, beserta perkembangan konfirmasinya.</p>
+      </div>
+      <div class="actions" id="head-actions"></div>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Status pengumuman" id="tabs"></div>
+
+    <div class="panel flush-mobile">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="Cari judul pengumuman" aria-label="Cari judul">
+        <select id="f-cat" aria-label="Saring kategori"><option value="">Semua kategori</option></select>
+        <select id="f-prio" aria-label="Saring prioritas">
+          <option value="">Semua prioritas</option>
+          <option value="HIGH">Tinggi</option>
+          <option value="MEDIUM">Sedang</option>
+          <option value="LOW">Rendah</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Pengumuman</th><th>Prioritas</th><th>Status</th><th>Penerima</th><th>Diterbitkan</th><th>Konfirmasi</th></tr></thead>
+          <tbody id="rows"><tr><td colspan="6" class="loading">Memuat pengumuman…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime } = App;
+      const me = await App.guard({ roles: ["hse", "admin"] });
+      if (!me) return;
+      App.renderShell(me, "hse/pengumuman.html");
+      const $ = (id) => document.getElementById(id);
+      const canEdit = me.role === "hse";
+      if (canEdit) {
+        $("head-actions").innerHTML = `<a class="btn" href="pengumuman-form.html">Buat pengumuman</a>`;
+      } else {
+        $("subtitle").textContent = "Tampilan baca saja. Pengumuman dibuat dan diterbitkan oleh tim HSE.";
+      }
+
+      const [ann, cats, tg, rec, d, a, s] = await Promise.all([
+        sb.from("announcements").select("*").order("updated_at", { ascending: false }),
+        sb.from("categories").select("id, name").order("name"),
+        sb.from("announcement_targets").select("announcement_id, target_type, target_id"),
+        sb.from("announcement_recipients").select("announcement_id, opened_at, confirmed_at"),
+        sb.from("departments").select("id, name"),
+        sb.from("areas").select("id, name"),
+        sb.from("shifts").select("id, name"),
+      ]);
+      if (ann.error || cats.error) {
+        $("rows").innerHTML = `<tr><td colspan="6"><div class="notice error">Data gagal dimuat. Muat ulang halaman.</div></td></tr>`;
+        return;
+      }
+      const master = { depts: d.data || [], areas: a.data || [], shifts: s.data || [] };
+      const catName = (id) => cats.data.find((c) => c.id === id)?.name || "Tanpa kategori";
+      $("f-cat").innerHTML += cats.data.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+
+      const stats = {};
+      (rec.data || []).forEach((r) => {
+        const x = (stats[r.announcement_id] = stats[r.announcement_id] || { total: 0, opened: 0, confirmed: 0 });
+        x.total++;
+        if (r.opened_at) x.opened++;
+        if (r.confirmed_at) x.confirmed++;
+      });
+
+      const TABS = [
+        ["active", "Aktif"], ["draft", "Draft"], ["expired", "Kedaluwarsa"], ["archived", "Arsip"], ["all", "Semua"],
+      ];
+      let tab = new URLSearchParams(location.search).get("tab") || "active";
+
+      function renderTabs() {
+        $("tabs").innerHTML = TABS.map(([k, label]) => {
+          const n = k === "all" ? ann.data.length : ann.data.filter((x) => Ann.displayStatus(x).key === k).length;
+          return `<button role="tab" data-tab="${k}" aria-selected="${tab === k}">${label} (${n})</button>`;
+        }).join("");
+      }
+      $("tabs").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-tab]");
+        if (!b) return;
+        tab = b.dataset.tab;
+        history.replaceState(null, "", `?tab=${tab}`);
+        render();
+      });
+
+      function progress(a) {
+        if (a.status === "draft") return `<span class="muted">Belum terbit</span>`;
+        const x = stats[a.id] || { total: 0, opened: 0, confirmed: 0 };
+        const done = a.confirm_type === "open" ? x.opened : x.confirmed;
+        const pct = x.total ? Math.round((done / x.total) * 100) : 0;
+        return `<div><div class="progress" aria-hidden="true"><span style="width:${pct}%"></span></div>
+          <div class="progress-text">${done} dari ${x.total} (${pct}%) ${a.confirm_type === "open" ? "membuka" : "konfirmasi"}</div></div>`;
+      }
+
+      function render() {
+        renderTabs();
+        const q = $("q").value.trim().toLowerCase();
+        const fc = Number($("f-cat").value) || null;
+        const fp = $("f-prio").value;
+        const prioOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+        const list = ann.data
+          .filter((x) => tab === "all" || Ann.displayStatus(x).key === tab)
+          .filter((x) => (!q || x.title.toLowerCase().includes(q)) && (!fc || x.category_id === fc) && (!fp || x.priority === fp))
+          .sort((x, y) => tab === "active" ? (prioOrder[x.priority] - prioOrder[y.priority]) || (new Date(y.published_at) - new Date(x.published_at)) : 0);
+
+        if (!list.length) {
+          const empty = {
+            active: canEdit ? "Belum ada pengumuman aktif. Buat pengumuman baru untuk mulai mengirim informasi K3." : "Belum ada pengumuman aktif.",
+            draft: "Tidak ada draft.",
+            expired: "Tidak ada pengumuman yang kedaluwarsa.",
+            archived: "Arsip kosong.",
+            all: "Belum ada pengumuman.",
+          }[tab];
+          $("rows").innerHTML = `<tr><td colspan="6" class="empty">${empty}</td></tr>`;
+          return;
+        }
+
+        $("rows").innerHTML = list.map((x) => {
+          const targets = (tg.data || []).filter((t) => t.announcement_id === x.id);
+          const href = x.status === "draft" && canEdit ? `pengumuman-form.html?id=${x.id}` : `pengumuman-detail.html?id=${x.id}`;
+          return `<tr class="${x.priority === "HIGH" && x.status === "published" && !Ann.isExpired(x) ? "prio-high" : ""}">
+            <td data-label="Pengumuman"><div><a class="ann-title" href="${href}">${esc(x.title)}</a>
+              <div class="ann-meta">${esc(catName(x.category_id))}${x.version > 1 ? `, versi ${x.version}` : ""}</div></div></td>
+            <td data-label="Prioritas"><div>${Ann.priorityBadge(x.priority)}</div></td>
+            <td data-label="Status"><div>${Ann.statusBadge(x)}</div></td>
+            <td data-label="Penerima">${esc(Ann.targetSummary(x, targets, master))}</td>
+            <td data-label="Diterbitkan">${x.published_at ? fmtDateTime(x.published_at) : "–"}<div class="ann-meta">${esc(Ann.expiryText(x))}</div></td>
+            <td data-label="Konfirmasi">${progress(x)}</td>
+          </tr>`;
+        }).join("");
+      }
+
+      ["q", "f-cat", "f-prio"].forEach((id) => $(id).addEventListener("input", render));
+      render();
+    })();
+  </script>
+</body>
+</html>
