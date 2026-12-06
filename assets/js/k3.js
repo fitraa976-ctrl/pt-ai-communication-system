@@ -60,6 +60,195 @@
     </section>`;
   }
 
+  // ---------- Sorotan K3: slide penyemangat di dashboard HSE ----------
+  const HL_ICON = {
+    heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2Z"/></svg>',
+    tool: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a1.4 1.4 0 0 0 2 2l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.2-.6-.6-2.2 2.4-2.4Z"/></svg>',
+    book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 12.5 4 4 8.5-9M11.5 15.5l1 1 8.5-9"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>',
+    next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>',
+  };
+  const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+  function fixDuration(from, to) {
+    const h = (new Date(to) - new Date(from)) / 3600000;
+    if (h < 24) return "Selesai kurang dari 24 jam";
+    return `Selesai dalam ${Math.round(h / 24)} hari`;
+  }
+  const shortDate = (v) => new Date(v).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+  const shortTime = (v) => new Date(v).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+
+  // d = { reports: [{created_at, is_anonymous}], story: {title, area, action, created_at, closed_at} | null,
+  //       read: {done, total, count} }
+  function highlightsHTML(d, now = new Date()) {
+    const y = now.getFullYear(), m = now.getMonth();
+    const inMonth = (r, yy, mm) => { const t = new Date(r.created_at); return t.getFullYear() === yy && t.getMonth() === mm; };
+    const thisMonth = d.reports.filter((r) => inMonth(r, y, m));
+    const prev = new Date(y, m - 1, 1);
+    const prevCount = d.reports.filter((r) => inMonth(r, prev.getFullYear(), prev.getMonth())).length;
+    const anon = thisMonth.filter((r) => r.is_anonymous).length;
+    const bars = [];
+    for (let k = 5; k >= 0; k--) {
+      const t = new Date(y, m - k, 1);
+      bars.push({ label: MONTHS[t.getMonth()].slice(0, 3), n: d.reports.filter((r) => inMonth(r, t.getFullYear(), t.getMonth())).length, now: k === 0 });
+    }
+    const maxBar = Math.max(1, ...bars.map((b) => b.n));
+
+    // Slide 1: terima kasih untuk pelapor
+    const s1 = thisMonth.length
+      ? `<div class="hl-body">
+          <p class="hl-kicker">${HL_ICON.heart}Terima kasih untuk pelapor</p>
+          <div class="hl-big"><b data-count="${thisMonth.length}">${thisMonth.length}</b><span>laporan bahaya dari pekerja<br>bulan ${MONTHS[m]}</span></div>
+          <p class="hl-msg">Terima kasih sudah peduli. Setiap laporan membuat tempat kerja kita lebih aman.</p>
+          <div class="hl-chips">
+            ${thisMonth.length > prevCount ? `<span class="hl-chip up">Naik dari ${prevCount} laporan bulan lalu</span>` : ""}
+            ${anon ? `<span class="hl-chip">${anon} dikirim anonim</span>` : ""}
+          </div>
+        </div>
+        <div class="hl-side" aria-hidden="true">
+          <div class="hl-bars">${bars.map((b) => `<div class="hl-bar${b.now ? " now" : ""}"><em>${b.n || ""}</em><span style="--h:${Math.max(6, Math.round((b.n / maxBar) * 100))}%"></span><small>${b.label}</small></div>`).join("")}</div>
+        </div>`
+      : `<div class="hl-body">
+          <p class="hl-kicker">${HL_ICON.heart}Terima kasih untuk pelapor</p>
+          <h3 class="hl-title">Belum ada laporan bahaya bulan ${MONTHS[m]}.</h3>
+          <p class="hl-msg">Ajak pekerja melapor lewat menu Lapor Bahaya, sekecil apa pun bahayanya. Laporan boleh tanpa nama.</p>
+        </div>`;
+
+    // Slide 2: cerita perbaikan
+    const st = d.story;
+    const s2 = st
+      ? `<div class="hl-body">
+          <p class="hl-kicker">${HL_ICON.tool}Cerita perbaikan</p>
+          <h3 class="hl-title">${esc(st.title)}</h3>
+          ${st.action ? `<p class="hl-msg">${esc(st.action)}</p>` : ""}
+          <div class="hl-chips">${st.area ? `<span class="hl-chip">${esc(st.area)}</span>` : ""}<span class="hl-chip up">${fixDuration(st.created_at, st.closed_at)}</span></div>
+        </div>
+        <div class="hl-side">
+          <ol class="hl-timeline">
+            <li><b>Dilaporkan pekerja</b><span>${shortDate(st.created_at)}, ${shortTime(st.created_at)}</span></li>
+            <li class="done"><b>Sudah diperbaiki</b><span>${shortDate(st.closed_at)}, ${shortTime(st.closed_at)}</span></li>
+          </ol>
+        </div>`
+      : `<div class="hl-body">
+          <p class="hl-kicker">${HL_ICON.tool}Cerita perbaikan</p>
+          <h3 class="hl-title">Cerita perbaikan pertama akan tampil di sini.</h3>
+          <p class="hl-msg">Begitu HSE menutup laporan bahaya sebagai selesai, hasil perbaikannya ditampilkan di slide ini.</p>
+        </div>`;
+
+    // Slide 3: kepatuhan baca
+    const rd = d.read;
+    const pct = rd.total ? Math.round((rd.done / rd.total) * 100) : 0;
+    const R = 52, C = 2 * Math.PI * R;
+    const s3 = rd.total
+      ? `<div class="hl-body">
+          <p class="hl-kicker">${HL_ICON.book}Kepatuhan baca</p>
+          <div class="hl-big"><b data-count="${pct}" data-suffix="%">${pct}%</b><span>pekerja sudah membaca<br>pengumuman penting</span></div>
+          <p class="hl-msg">${rd.done} dari ${rd.total} penerima, dari ${rd.count} pengumuman yang sedang berlaku.
+            ${pct >= 100 ? "Semua sudah membaca. Kerja bagus!" : "Yuk lengkapi sampai 100%."}</p>
+        </div>
+        <div class="hl-side" aria-hidden="true">
+          <div class="hl-ring">
+            <svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="${R}"/><circle class="val" cx="60" cy="60" r="${R}"
+              stroke-dasharray="${C.toFixed(1)}" style="--off:${(C * (1 - pct / 100)).toFixed(1)};--full:${C.toFixed(1)}"/></svg>
+            <div class="hl-ring-c">${pct >= 100 ? HL_ICON.check : `<b>${rd.done}</b><small>dari ${rd.total}</small>`}</div>
+          </div>
+        </div>`
+      : `<div class="hl-body">
+          <p class="hl-kicker">${HL_ICON.book}Kepatuhan baca</p>
+          <h3 class="hl-title">Belum ada pengumuman yang sedang berlaku.</h3>
+          <p class="hl-msg">Persentase pekerja yang sudah membaca akan tampil di sini setelah HSE menerbitkan pengumuman.</p>
+        </div>`;
+
+    const slides = [
+      { cls: "hl-thanks", name: "Terima kasih untuk pelapor", html: s1, href: "bahaya.html" },
+      { cls: "hl-story", name: "Cerita perbaikan", html: s2, href: "bahaya.html" },
+      { cls: "hl-read", name: "Kepatuhan baca", html: s3, href: "pengumuman.html" },
+    ];
+    return `<section class="hl" aria-roledescription="carousel" aria-label="Sorotan K3">
+      <div class="hl-track" tabindex="0" aria-live="off">
+        ${slides.map((x, i) => `<article class="hl-slide ${x.cls}" role="group" aria-roledescription="slide" aria-label="${i + 1} dari ${slides.length}: ${x.name}">${x.html}</article>`).join("")}
+      </div>
+      <div class="hl-nav">
+        <div class="hl-dots">${slides.map((x, i) => `<button type="button" class="hl-dot" aria-label="Tampilkan ${x.name}"><i></i></button>`).join("")}</div>
+        <div class="hl-arrows">
+          <button type="button" class="hl-arrow" data-dir="-1" aria-label="Slide sebelumnya">${HL_ICON.prev}</button>
+          <button type="button" class="hl-arrow" data-dir="1" aria-label="Slide berikutnya">${HL_ICON.next}</button>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  // Slider: geser di HP, pindah otomatis tiap 7 detik, berhenti saat disentuh/disorot,
+  // tidak bergerak sendiri bila pengguna mematikan animasi.
+  function initCarousel(root) {
+    if (!root) return;
+    const track = root.querySelector(".hl-track");
+    const slides = [...track.children];
+    const dots = [...root.querySelectorAll(".hl-dot")];
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let cur = -1;
+    const seen = new Set();
+
+    function countUp(slide) {
+      if (reduce || seen.has(slide)) return;
+      seen.add(slide);
+      slide.querySelectorAll("[data-count]").forEach((el) => {
+        const end = Number(el.dataset.count), suf = el.dataset.suffix || "", t0 = performance.now();
+        const step = (t) => {
+          const k = Math.min(1, (t - t0) / 700);
+          el.textContent = Math.round(end * (1 - Math.pow(1 - k, 3))).toLocaleString("id-ID") + suf;
+          if (k < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+    }
+    function setActive(n) {
+      if (n === cur) return;
+      cur = n;
+      slides.forEach((s, k) => {
+        s.classList.toggle("is-active", k === n);
+        s.inert = k !== n;
+      });
+      dots.forEach((d, k) => {
+        d.classList.remove("is-active");
+        d.setAttribute("aria-current", k === n ? "true" : "false");
+      });
+      void dots[n].offsetWidth; // mulai ulang animasi pengisi titik
+      dots[n].classList.add("is-active");
+      countUp(slides[n]);
+    }
+    function go(n) {
+      n = (n + slides.length) % slides.length;
+      track.scrollTo({ left: n * track.clientWidth, behavior: reduce ? "auto" : "smooth" });
+      setActive(n);
+    }
+    let raf = 0;
+    track.addEventListener("scroll", () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setActive(Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
+    }, { passive: true });
+    dots.forEach((d, k) => d.addEventListener("click", () => go(k)));
+    root.querySelectorAll(".hl-arrow").forEach((b) => b.addEventListener("click", () => go(cur + Number(b.dataset.dir))));
+    track.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") { e.preventDefault(); go(cur + 1); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); go(cur - 1); }
+    });
+    // Pindah otomatis = saat animasi pengisi titik selesai (jeda ikut berhenti otomatis)
+    dots.forEach((d) => d.querySelector("i").addEventListener("animationend", () => go(cur + 1)));
+    const pause = (on) => root.classList.toggle("is-paused", on);
+    root.addEventListener("mouseenter", () => pause(true));
+    root.addEventListener("mouseleave", () => pause(root.contains(document.activeElement)));
+    root.addEventListener("focusin", () => pause(true));
+    root.addEventListener("focusout", (e) => { if (!root.contains(e.relatedTarget)) pause(false); });
+    root.addEventListener("touchstart", () => pause(true), { passive: true });
+    root.addEventListener("touchend", () => setTimeout(() => pause(false), 1500), { passive: true });
+    document.addEventListener("visibilitychange", () => pause(document.hidden));
+    window.addEventListener("resize", () => track.scrollTo({ left: cur * track.clientWidth }));
+    if (reduce) root.classList.add("no-auto");
+    setActive(0);
+  }
+
   function isAlertActive(a) {
     const now = new Date();
     return new Date(a.starts_at) <= now && new Date(a.ends_at) > now;
@@ -130,7 +319,7 @@
 
   window.K3 = {
     LEVEL, HZ_CATEGORY, HZ_SEVERITY, HZ_STATUS, badge,
-    safeDays, safetyCard, isAlertActive, alertsFor, alertCard,
+    safeDays, safetyCard, highlightsHTML, initCarousel, isAlertActive, alertsFor, alertCard,
     canSpeak, speak, stopSpeaking, telHref, phoneText,
     saveOffline, loadOffline,
   };

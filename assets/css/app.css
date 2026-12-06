@@ -1407,3 +1407,165 @@ a { color: var(--green-dark); }
 .offline-ic { color: #0284c7; }
 .offline-actions { display: grid; gap: 0.6rem; margin: 1.2rem 0 1rem; }
 .offline-actions .btn { width: 100%; justify-content: center; }
+
+/* =====================================================
+   Sorotan K3: slide penyemangat di dashboard HSE
+   ===================================================== */
+.hl {
+  position: relative; margin-bottom: 1rem; border-radius: 20px; overflow: hidden; color: #fff;
+  box-shadow: 0 22px 44px -24px rgba(15, 23, 42, 0.8);
+  isolation: isolate;
+}
+.hl::after { /* garis aksen bawah */
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; z-index: 3;
+  background: linear-gradient(90deg, #10b981, #22d3ee);
+}
+.hl-track {
+  display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+  overscroll-behavior-x: contain; outline: none;
+}
+.hl-track::-webkit-scrollbar { display: none; }
+.hl-track:focus-visible { box-shadow: inset 0 0 0 3px #a5f3fc; }
+.hl-slide {
+  position: relative; flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1.5rem 2.5rem;
+  min-height: 236px; padding: 1.6rem 1.9rem 3.4rem;
+}
+.hl-slide::before { /* tekstur titik halus + cahaya */
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.09) 1px, transparent 1.4px) 0 0 / 18px 18px,
+    radial-gradient(520px 260px at 100% 0%, rgba(255, 255, 255, 0.14), transparent 70%);
+  -webkit-mask-image: linear-gradient(110deg, transparent 35%, #000 100%);
+  mask-image: linear-gradient(110deg, transparent 35%, #000 100%);
+}
+.hl-thanks { background: linear-gradient(125deg, #052e2b 0%, #065f46 45%, #0d9488 100%); }
+.hl-story  { background: linear-gradient(125deg, #0b1222 0%, #0c3a5c 55%, #0369a1 100%); }
+.hl-read   { background: linear-gradient(125deg, #0b1222 0%, #123f3c 50%, #047857 100%); }
+
+.hl-body { min-width: 0; }
+.hl-kicker {
+  display: inline-flex; align-items: center; gap: 0.45rem; margin: 0 0 0.75rem;
+  font-size: 0.85rem; font-weight: 700; color: #d1fae5;
+  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 0.3rem 0.75rem 0.3rem 0.55rem; border-radius: 999px;
+}
+.hl-story .hl-kicker { color: #cffafe; }
+.hl-kicker svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+.hl-story .hl-kicker svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.hl-read .hl-kicker svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.hl-big { display: flex; align-items: center; gap: 1rem; }
+.hl-big b {
+  font-size: clamp(3rem, 8vw, 4.4rem); font-weight: 800; letter-spacing: -0.05em; line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+}
+.hl-big span { font-size: 1rem; line-height: 1.35; opacity: 0.94; }
+.hl-title {
+  margin: 0.1rem 0 0.4rem; font-size: clamp(1.3rem, 3.4vw, 1.75rem); line-height: 1.2;
+  font-weight: 800; letter-spacing: -0.02em; color: #fff; max-width: 34ch;
+}
+.hl-msg { margin: 0.7rem 0 0; max-width: 62ch; font-size: 0.95rem; line-height: 1.5; color: rgba(255, 255, 255, 0.86); }
+.hl-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.85rem; }
+.hl-chips:empty { display: none; }
+.hl-chip {
+  font-size: 0.8rem; font-weight: 600; padding: 0.28rem 0.7rem; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.hl-chip.up { background: rgba(52, 211, 153, 0.2); border-color: rgba(110, 231, 183, 0.45); color: #d1fae5; }
+
+/* Slide 1: batang 6 bulan */
+.hl-bars { display: flex; align-items: flex-end; gap: 0.6rem; height: 150px; }
+.hl-bar { display: grid; grid-template-rows: 1.1rem 1fr auto; justify-items: center; width: 36px; height: 100%; }
+.hl-bar em { font-style: normal; font-size: 0.78rem; font-weight: 700; opacity: 0; }
+.hl-bar span {
+  align-self: end; width: 100%; height: var(--h); border-radius: 8px 8px 4px 4px;
+  background: rgba(255, 255, 255, 0.22); transform-origin: bottom;
+}
+.hl-bar small { margin-top: 0.35rem; font-size: 0.72rem; opacity: 0.75; }
+.hl-bar.now em { opacity: 1; color: #a7f3d0; }
+.hl-bar.now span { background: linear-gradient(180deg, #6ee7b7, #22d3ee); box-shadow: 0 0 22px rgba(110, 231, 183, 0.45); }
+.hl-bar.now small { opacity: 1; font-weight: 700; }
+
+/* Slide 2: garis waktu dilaporkan → diperbaiki */
+.hl-timeline { list-style: none; margin: 0; padding: 0; position: relative; min-width: 220px; }
+.hl-timeline::before {
+  content: ""; position: absolute; left: 11px; top: 14px; bottom: 14px; width: 2px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), #34d399);
+}
+.hl-timeline li { position: relative; padding: 0.35rem 0 0.35rem 2.2rem; display: grid; }
+.hl-timeline li + li { margin-top: 1.1rem; }
+.hl-timeline li::before {
+  content: ""; position: absolute; left: 4px; top: 0.55rem; width: 16px; height: 16px; border-radius: 50%;
+  background: #0b1222; border: 2px solid rgba(255, 255, 255, 0.7);
+}
+.hl-timeline li.done::before {
+  background: #10b981 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 12.5 4 4 8-9' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat;
+  border-color: #6ee7b7; box-shadow: 0 0 0 5px rgba(16, 185, 129, 0.25);
+}
+.hl-timeline b { font-size: 0.95rem; }
+.hl-timeline span { font-size: 0.82rem; opacity: 0.78; }
+
+/* Slide 3: cincin persentase */
+.hl-ring { position: relative; width: 148px; height: 148px; }
+.hl-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.hl-ring circle { fill: none; stroke-width: 11; }
+.hl-ring .track { stroke: rgba(255, 255, 255, 0.16); }
+.hl-ring .val { stroke: #34d399; stroke-linecap: round; stroke-dashoffset: var(--off); filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.55)); }
+.hl-ring-c { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; }
+.hl-ring-c b { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; }
+.hl-ring-c small { font-size: 0.78rem; opacity: 0.8; }
+.hl-ring-c svg { width: 46px; height: 46px; fill: none; stroke: #6ee7b7; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transform: none; }
+
+/* Navigasi: titik (sekaligus penanda waktu) + panah */
+.hl-nav {
+  position: absolute; left: 1.9rem; right: 1.2rem; bottom: 1.05rem; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+}
+.hl-dots, .hl-arrows { display: flex; gap: 0.45rem; pointer-events: auto; }
+.hl-dot {
+  position: relative; width: 10px; height: 10px; padding: 0; border: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.35); overflow: hidden; transition: width 0.35s ease, background 0.35s;
+}
+.hl-dot.is-active { width: 42px; background: rgba(255, 255, 255, 0.25); }
+.hl-dot i { position: absolute; inset: 0; width: 0; background: #fff; border-radius: inherit; }
+.hl-dot.is-active i { animation: hl-fill 7s linear forwards; }
+.hl.is-paused .hl-dot.is-active i { animation-play-state: paused; }
+.hl.no-auto .hl-dot.is-active i { animation: none; width: 100%; }
+@keyframes hl-fill { from { width: 0; } to { width: 100%; } }
+.hl-dot:focus-visible, .hl-arrow:focus-visible { outline: 3px solid #a5f3fc; outline-offset: 2px; }
+.hl-arrow {
+  width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff;
+  transition: background 0.2s, transform 0.2s;
+}
+.hl-arrow:hover { background: rgba(255, 255, 255, 0.24); transform: translateY(-1px); }
+.hl-arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Satu momen gerak per slide: angka menghitung naik, batang tumbuh, cincin terisi */
+@media (prefers-reduced-motion: no-preference) {
+  .hl-bar span { transform: scaleY(0); transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .hl-slide.is-active .hl-bar span { transform: scaleY(1); }
+  .hl-slide.is-active .hl-bar:nth-child(2) span { transition-delay: 0.05s; }
+  .hl-slide.is-active .hl-bar:nth-child(3) span { transition-delay: 0.1s; }
+  .hl-slide.is-active .hl-bar:nth-child(4) span { transition-delay: 0.15s; }
+  .hl-slide.is-active .hl-bar:nth-child(5) span { transition-delay: 0.2s; }
+  .hl-slide.is-active .hl-bar:nth-child(6) span { transition-delay: 0.25s; }
+  .hl-ring .val { stroke-dashoffset: var(--full); transition: stroke-dashoffset 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s; }
+  .hl-slide.is-active .hl-ring .val { stroke-dashoffset: var(--off); }
+}
+
+@media (max-width: 720px) {
+  .hl { border-radius: 16px; }
+  .hl-slide { grid-template-columns: 1fr; gap: 1.1rem; padding: 1.25rem 1.2rem 3.6rem; min-height: 0; }
+  .hl-nav { left: 1.2rem; right: 0.9rem; bottom: 0.9rem; }
+  .hl-arrows { display: none; }
+  .hl-big b { font-size: 3.2rem; }
+  .hl-bars { height: 92px; }
+  .hl-ring { width: 112px; height: 112px; }
+  .hl-read .hl-side, .hl-thanks .hl-side { justify-self: start; }
+}
+.hl-skel {
+  height: 236px; margin-bottom: 1rem; border-radius: 20px;
+  background: linear-gradient(125deg, #0b1222 0%, #123f3c 60%, #065f46 100%); opacity: 0.85;
+}
+@media (max-width: 720px) { .hl-skel { height: 300px; border-radius: 16px; } }

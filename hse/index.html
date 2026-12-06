@@ -28,7 +28,7 @@
       </div>
     </div>
 
-    <div id="safety"></div>
+    <div id="highlights"><div class="hl-skel" aria-hidden="true"></div></div>
     <div class="stats" id="stats"><div class="loading">Memuat…</div></div>
     <section class="panel" id="hz-panel" style="margin-bottom:1rem">
       <div class="page-head" style="margin-bottom:.5rem"><div><h2 style="margin:0">Laporan bahaya terbuka</h2></div><a class="btn small secondary" href="bahaya.html">Semua laporan</a></div>
@@ -78,16 +78,17 @@
       App.renderShell(me, "hse/index.html");
       document.getElementById("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
 
-      const [emp, prof, ann, rec, st, hz, al] = await Promise.all([
+      const since = new Date(); since.setMonth(since.getMonth() - 5, 1); since.setHours(0, 0, 0, 0);
+      const [emp, prof, ann, rec, hz, al, hzRecent, hzStory] = await Promise.all([
         sb.from("employees").select("id, status, departments(name), areas(name), shifts(name)"),
         sb.from("profiles").select("employee_id, role, is_active"),
         sb.from("announcements").select("id, title, priority, confirm_type, status, expires_at, published_at").eq("status", "published").order("published_at", { ascending: false }),
         sb.from("announcement_recipients").select("announcement_id, opened_at, confirmed_at"),
-        sb.from("safety_settings").select("*").maybeSingle(),
         sb.from("hazard_reports").select("id, code, title, severity, status, created_at, due_date").not("status", "in", "(selesai,ditolak)").order("created_at", { ascending: false }),
         sb.from("safety_alerts").select("id, starts_at, ends_at").gt("ends_at", new Date().toISOString()),
+        sb.from("hazard_reports").select("created_at, is_anonymous").gte("created_at", since.toISOString()),
+        sb.from("hazard_reports").select("title, corrective_action, created_at, closed_at, areas(name)").eq("status", "selesai").not("closed_at", "is", null).order("closed_at", { ascending: false }).limit(1),
       ]);
-      document.getElementById("safety").innerHTML = K3.safetyCard(st.data);
       const hzOpen = hz.data || [];
       const sevOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
       document.getElementById("hz-rows").innerHTML = hzOpen.length ? hzOpen.slice().sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]).slice(0, 6).map((r) => `<tr class="${r.severity === "HIGH" ? "prio-high" : ""}">
@@ -113,6 +114,17 @@
       });
       const doneOf = (a) => { const x = prog[a.id] || { total: 0, opened: 0, confirmed: 0 }; return { total: x.total, done: a.confirm_type === "open" ? x.opened : x.confirmed }; };
       const highOpen = activeAnn.filter((a) => a.priority === "HIGH" && doneOf(a).done < doneOf(a).total).length;
+
+      // Sorotan K3 (slide penyemangat)
+      const story = (hzStory.data || [])[0];
+      const readTotals = activeAnn.reduce((t, a) => { const x = doneOf(a); if (x.total) { t.done += x.done; t.total += x.total; t.count++; } return t; }, { done: 0, total: 0, count: 0 });
+      const hlBox = document.getElementById("highlights");
+      hlBox.innerHTML = K3.highlightsHTML({
+        reports: hzRecent.data || [],
+        story: story ? { title: story.title, action: story.corrective_action, area: story.areas?.name, created_at: story.created_at, closed_at: story.closed_at } : null,
+        read: readTotals,
+      });
+      K3.initCarousel(hlBox.querySelector(".hl"));
 
       document.getElementById("stats").innerHTML = `
         <div class="stat ${hzOpen.filter((r) => r.status === "baru").length ? "warn" : ""}"><b>${hzOpen.filter((r) => r.status === "baru").length}</b><span>Laporan bahaya baru</span></div>
