@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lapor Bahaya — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:760px">
+    <section class="report-hero">
+      <h1>Lapor bahaya</h1>
+      <p>Lihat kondisi atau tindakan tidak aman, atau hampir celaka? Laporkan sedini mungkin supaya tim HSE bisa memperbaikinya sebelum ada yang cedera.</p>
+    </section>
+    <div class="notice error"><strong>Ada bahaya yang mengancam nyawa saat ini?</strong> Jangan isi formulir dulu. Jauhi bahaya dan <a href="darurat.html">telepon nomor darurat</a>.</div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="buat" aria-selected="true">Buat laporan</button>
+      <button role="tab" data-tab="saya" aria-selected="false">Laporan saya</button>
+    </div>
+
+    <form class="panel" id="form" novalidate>
+      <div id="msg" class="notice error hidden" role="alert"></div>
+      <div class="field"><span style="display:block;font-weight:600;margin-bottom:.35rem">1. Jenis laporan</span><div class="choice-grid" id="cat"></div></div>
+      <div class="field"><span style="display:block;font-weight:600;margin-bottom:.35rem">2. Tingkat risiko menurut Anda</span><div class="choice-grid" id="sev"></div></div>
+      <div class="form-grid">
+        <div class="field"><label for="area">3. Area</label><select id="area"></select></div>
+        <div class="field"><label for="loc">Lokasi lebih rinci</label><input id="loc" type="text" maxlength="150" placeholder="Contoh: dekat mesin press no. 3"></div>
+      </div>
+      <div class="field"><label for="title">4. Judul singkat</label><input id="title" type="text" maxlength="150" placeholder="Contoh: Kabel panel terkelupas dekat genangan air"></div>
+      <div class="field"><label for="desc">5. Apa yang Anda lihat?</label><textarea id="desc" rows="4" placeholder="Ceritakan apa, di mana, dan kapan. Tidak perlu panjang."></textarea></div>
+      <div class="field"><label for="act">Tindakan sementara yang sudah dilakukan (boleh dikosongkan)</label><input id="act" type="text" maxlength="300" placeholder="Contoh: area sudah dipasangi tanda dan dijauhi"></div>
+      <div class="field">
+        <span style="display:block;font-weight:600;margin-bottom:.35rem">6. Foto (boleh dilewati, maksimal 3)</span>
+        <label class="photo-drop"><input id="photo" type="file" accept="image/*" capture="environment" multiple hidden>
+          <b>Ambil foto atau pilih dari galeri</b><span class="muted small">Foto diperkecil otomatis agar hemat kuota</span></label>
+        <div class="photo-preview" id="preview"></div>
+      </div>
+      <label class="choice" style="margin-bottom:1rem"><input type="checkbox" id="anon"><span><strong>Kirim tanpa nama (anonim)</strong><small>Nama dan NIK Anda tidak tercatat di laporan dan tidak bisa dilihat siapa pun, termasuk HSE. Hanya Anda yang bisa memantau laporan ini dari akun Anda.</small></span></label>
+      <button class="btn block" type="submit" id="send">Kirim laporan</button>
+    </form>
+
+    <div id="sent" class="hidden"></div>
+    <div id="mine" class="hidden"><div class="inbox" id="mine-list"><div class="loading">Memuat…</div></div></div>
+
+    <dialog id="dlg" aria-labelledby="dlg-title" style="width:min(640px, calc(100vw - 2rem))">
+      <div class="dialog-head"><h2 id="dlg-title"></h2></div>
+      <div class="dialog-body" id="dlg-body" style="max-height:70vh;overflow:auto"></div>
+      <div class="dialog-foot"><button class="btn" type="button" data-close>Tutup</button></div>
+    </dialog>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, toast } = App;
+      const me = await App.guard({ roles: ["employee"] });
+      if (!me) return;
+      App.renderShell(me, "pekerja/lapor.html");
+      const $ = (id) => document.getElementById(id);
+      document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+      const [ar, emp] = await Promise.all([
+        sb.from("areas").select("id, name").eq("is_active", true).order("name"),
+        sb.from("employees").select("area_id").eq("id", me.employee_id).maybeSingle(),
+      ]);
+      $("area").innerHTML = `<option value="">Pilih area…</option>` + (ar.data || []).map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("") + `<option value="">Lainnya / di luar area</option>`;
+      if (emp.data?.area_id) $("area").value = emp.data.area_id;
+      $("cat").innerHTML = Object.entries(K3.HZ_CATEGORY).map(([k, c]) => `<label class="choice"><input type="radio" name="cat" value="${k}"><span><strong>${c.label}</strong><small>${c.hint}</small></span></label>`).join("");
+      $("sev").innerHTML = Object.entries(K3.HZ_SEVERITY).map(([k, c]) => `<label class="choice prio-${k}"><input type="radio" name="sev" value="${k}"><span><strong>${c.label}</strong><small>${c.hint}</small></span></label>`).join("");
+
+      // ---------- Tab ----------
+      function showTab(t) {
+        document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
+        $("form").classList.toggle("hidden", t !== "buat");
+        $("sent").classList.add("hidden");
+        $("mine").classList.toggle("hidden", t !== "saya");
+        if (t === "saya") loadMine();
+      }
+      document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+      // ---------- Foto ----------
+      let photos = [];
+      function renderPreview() {
+        $("preview").innerHTML = photos.map((p, i) => `<figure><img src="${p.url}" alt="Foto ${i + 1}"><button type="button" data-rm="${i}" aria-label="Hapus foto">×</button></figure>`).join("");
+      }
+      $("photo").addEventListener("change", async () => {
+        for (const f of $("photo").files) {
+          if (photos.length >= 3) { toast("Maksimal 3 foto.", "error"); break; }
+          if (!f.type.startsWith("image/")) continue;
+          try {
+            const blob = await App.compressImage(f, 1280, 0.8);
+            photos.push({ blob, url: URL.createObjectURL(blob) });
+          } catch (e) { toast(e.message, "error"); }
+        }
+        $("photo").value = "";
+        renderPreview();
+      });
+      $("preview").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-rm]");
+        if (b) { photos.splice(Number(b.dataset.rm), 1); renderPreview(); }
+      });
+
+      // ---------- Kirim ----------
+      $("form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const cat = document.querySelector("input[name=cat]:checked")?.value;
+        const sev = document.querySelector("input[name=sev]:checked")?.value;
+        const p = {
+          category: cat, severity: sev, area_id: $("area").value || null,
+          location_detail: $("loc").value, title: $("title").value, description: $("desc").value,
+          immediate_action: $("act").value, is_anonymous: $("anon").checked,
+        };
+        const errs = [];
+        if (!cat) errs.push("Pilih jenis laporan.");
+        if (!sev) errs.push("Pilih tingkat risiko.");
+        if (p.title.trim().length < 5) errs.push("Judul minimal 5 karakter.");
+        if (p.description.trim().length < 10) errs.push("Ceritakan apa yang Anda lihat (minimal 10 karakter).");
+        if (errs.length) {
+          $("msg").innerHTML = `<ul class="msg-list">${errs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+          $("msg").classList.remove("hidden");
+          $("msg").scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+        $("msg").classList.add("hidden");
+        const btn = $("send");
+        btn.disabled = true;
+        btn.textContent = "Mengirim…";
+        const { data, error } = await sb.rpc("submit_hazard_report", { p });
+        if (error) {
+          btn.disabled = false;
+          btn.textContent = "Kirim laporan";
+          $("msg").textContent = /fetch/i.test(error.message) ? "Tidak ada koneksi. Coba lagi saat sinyal tersedia." : error.message;
+          $("msg").classList.remove("hidden");
+          return;
+        }
+        let failed = 0;
+        for (let i = 0; i < photos.length; i++) {
+          btn.textContent = `Mengunggah foto ${i + 1} dari ${photos.length}…`;
+          const path = `${data.id}/foto-${i + 1}.jpg`;
+          const up = await sb.storage.from("hazard-photos").upload(path, photos[i].blob, { contentType: "image/jpeg" });
+          if (up.error) { failed++; continue; }
+          const ins = await sb.from("hazard_report_photos").insert({ report_id: data.id, path });
+          if (ins.error) failed++;
+        }
+        btn.disabled = false;
+        btn.textContent = "Kirim laporan";
+        $("form").reset();
+        photos = [];
+        renderPreview();
+        if (emp.data?.area_id) $("area").value = emp.data.area_id;
+        $("form").classList.add("hidden");
+        $("sent").classList.remove("hidden");
+        $("sent").innerHTML = `<div class="confirm-box"><div class="confirm-done"><svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0b6e4f"/><path d="m7 12.5 3.2 3.2L17.5 8.5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div><strong>Laporan ${esc(data.code)} terkirim. Terima kasih sudah peduli.</strong><br><span class="small">Tim HSE akan meninjau laporan Anda. Pantau perkembangannya di tab Laporan saya.${failed ? ` ${failed} foto gagal diunggah.` : ""}</span></div></div></div>
+          <div class="actions" style="margin-top:1rem"><button class="btn secondary" type="button" id="again">Buat laporan lain</button><button class="btn" type="button" id="see">Lihat laporan saya</button></div>`;
+        $("again").addEventListener("click", () => showTab("buat"));
+        $("see").addEventListener("click", () => showTab("saya"));
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+
+      // ---------- Laporan saya ----------
+      let mine = [];
+      async function loadMine() {
+        const { data, error } = await sb.from("hazard_reports").select("*, areas(name)").order("created_at", { ascending: false });
+        if (error) { $("mine-list").innerHTML = `<div class="notice error">Gagal memuat laporan.</div>`; return; }
+        mine = data || [];
+        $("mine-list").innerHTML = mine.length ? mine.map((r) => `<a class="inbox-card ${r.severity}" href="#r${r.id}" data-open="${r.id}">
+          <div class="row">${K3.badge(K3.HZ_STATUS, r.status)} ${K3.badge(K3.HZ_SEVERITY, r.severity)} <span class="muted small">${esc(r.code)}${r.is_anonymous ? ", anonim" : ""}</span></div>
+          <h3>${esc(r.title)}</h3>
+          <div class="when">${esc(K3.HZ_CATEGORY[r.category]?.label || "")}, ${esc(r.areas?.name || "lokasi lain")}. Dikirim ${fmtDateTime(r.created_at)}</div>
+        </a>`).join("") : `<div class="panel empty">Anda belum pernah mengirim laporan. Setiap laporan membantu mencegah kecelakaan.</div>`;
+      }
+      $("mine-list").addEventListener("click", (e) => {
+        const a = e.target.closest("[data-open]");
+        if (!a) return;
+        e.preventDefault();
+        openDetail(Number(a.dataset.open));
+      });
+
+      async function openDetail(id) {
+        const r = mine.find((x) => x.id === id);
+        if (!r) return;
+        const [u, ph] = await Promise.all([
+          sb.from("hazard_report_updates").select("*").eq("report_id", id).order("created_at"),
+          sb.from("hazard_report_photos").select("path").eq("report_id", id),
+        ]);
+        let imgs = "";
+        if ((ph.data || []).length) {
+          const { data: urls } = await sb.storage.from("hazard-photos").createSignedUrls(ph.data.map((x) => x.path), 3600);
+          imgs = `<div class="hz-photos">${(urls || []).filter((x) => x.signedUrl).map((x) => `<a href="${x.signedUrl}" target="_blank" rel="noopener"><img src="${x.signedUrl}" alt="Foto laporan"></a>`).join("")}</div>`;
+        }
+        $("dlg-title").textContent = `${r.code}: ${r.title}`;
+        $("dlg-body").innerHTML = `
+          <div class="actions" style="margin-bottom:.75rem">${K3.badge(K3.HZ_STATUS, r.status)} ${K3.badge(K3.HZ_SEVERITY, r.severity)}</div>
+          <dl class="kv" style="margin-bottom:1rem">
+            <dt>Jenis</dt><dd>${esc(K3.HZ_CATEGORY[r.category]?.label || r.category)}</dd>
+            <dt>Lokasi</dt><dd>${esc([r.areas?.name, r.location_detail].filter(Boolean).join(", ") || "–")}</dd>
+            <dt>Cerita</dt><dd>${esc(r.description)}</dd>
+            ${r.immediate_action ? `<dt>Tindakan sementara</dt><dd>${esc(r.immediate_action)}</dd>` : ""}
+            ${r.corrective_action ? `<dt>Perbaikan oleh HSE</dt><dd>${esc(r.corrective_action)}</dd>` : ""}
+            ${r.due_date ? `<dt>Target selesai</dt><dd>${App.fmtDate(r.due_date)}</dd>` : ""}
+          </dl>
+          ${imgs}
+          <h3 style="margin-top:1rem">Perkembangan</h3>
+          <ul class="timeline">${(u.data || []).map((x) => `<li><strong>${esc(K3.HZ_STATUS[x.status]?.label || x.status)}</strong>${x.note ? `<div>${esc(x.note)}</div>` : ""}<div class="when">${fmtDateTime(x.created_at)}, ${esc(x.by_name || "")}</div></li>`).join("")}</ul>`;
+        $("dlg").showModal();
+      }
+
+      const h = location.hash;
+      if (h === "#saya" || h.startsWith("#r")) {
+        showTab("saya");
+        await loadMine();
+        if (h.startsWith("#r")) openDetail(Number(h.slice(2)));
+      }
+    })();
+  </script>
+</body>
+</html>

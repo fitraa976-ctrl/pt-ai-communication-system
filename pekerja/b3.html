@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pustaka B3 — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:860px">
+    <div class="page-head"><div><h1>Pustaka B3</h1><p>Ringkasan bahaya, APD, dan pertolongan pertama bahan kimia di tempat kerja. Untuk detail lengkap, lihat SDS (lembar data keselamatan) resmi dari pemasok.</p></div></div>
+    <div id="offline-note" class="notice warn hidden"></div>
+    <div class="toolbar"><input type="search" id="q" placeholder="Cari nama bahan, sifat bahaya, atau lokasi" aria-label="Cari bahan"></div>
+    <div class="steps" id="list"><div class="loading">Memuat…</div></div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc } = App;
+      const me = await App.guard({ roles: ["employee", "hse", "admin"] });
+      if (!me) return;
+      App.renderShell(me, "pekerja/darurat.html");
+      const $ = (id) => document.getElementById(id);
+      let rows = null;
+      const { data, error } = await sb.from("hazmat").select("*").eq("is_active", true).order("name");
+      if (!error) { rows = data; K3.saveOffline("b3", rows); }
+      else {
+        const c = K3.loadOffline("b3");
+        if (c) { rows = c.data; $("offline-note").textContent = "Tidak ada koneksi. Menampilkan data yang tersimpan terakhir kali."; $("offline-note").classList.remove("hidden"); }
+      }
+      if (!rows) { $("list").innerHTML = `<div class="notice error">Data gagal dimuat. Periksa koneksi lalu muat ulang.</div>`; return; }
+      function render() {
+        const q = $("q").value.trim().toLowerCase();
+        const list = rows.filter((r) => !q || `${r.name} ${r.hazard_class} ${r.location || ""}`.toLowerCase().includes(q));
+        $("list").innerHTML = list.length ? list.map((r) => `<article class="hz-card">
+          <span class="hz-class">${esc(r.hazard_class)}</span>
+          <h3>${esc(r.name)}</h3>
+          <dl>
+            ${r.location ? `<dt>Lokasi</dt><dd>${esc(r.location)}</dd>` : ""}
+            ${r.ppe ? `<dt>APD wajib</dt><dd>${esc(r.ppe)}</dd>` : ""}
+            ${r.first_aid ? `<dt>Pertolongan pertama</dt><dd>${esc(r.first_aid)}</dd>` : ""}
+            ${r.storage ? `<dt>Penyimpanan</dt><dd>${esc(r.storage)}</dd>` : ""}
+          </dl></article>`).join("") : `<div class="panel empty">Bahan tidak ditemukan.</div>`;
+      }
+      $("q").addEventListener("input", render);
+      render();
+    })();
+  </script>
+</body>
+</html>

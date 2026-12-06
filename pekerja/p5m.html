@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>P5M — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:760px">
+    <div class="page-head"><div><h1>P5M & Toolbox Talk</h1><p>Materi keselamatan 5 menit. Baca sendiri atau tekan <b>Dengarkan</b> agar HP membacakannya, lalu tandai hadir.</p></div></div>
+    <div class="stats" id="stats"></div>
+    <div class="steps" id="list"><div class="loading">Memuat materi…</div></div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, toast } = App;
+      const me = await App.guard({ roles: ["employee"] });
+      if (!me) return;
+      App.renderShell(me, "pekerja/p5m.html");
+      const $ = (id) => document.getElementById(id);
+      const [m, a] = await Promise.all([
+        sb.from("p5m_modules").select("*").eq("is_active", true).order("created_at", { ascending: false }),
+        sb.from("p5m_attendance").select("module_id, attended_at, method"),
+      ]);
+      if (m.error) { $("list").innerHTML = `<div class="notice error">Materi gagal dimuat. Muat ulang halaman.</div>`; return; }
+      const mods = m.data || [];
+      const att = new Map((a.data || []).map((x) => [x.module_id, x]));
+      let playing = null;
+
+      function render() {
+        const done = mods.filter((x) => att.has(x.id)).length;
+        $("stats").innerHTML = `<div class="stat"><b>${done}/${mods.length}</b><span>Materi sudah diikuti</span></div>
+          <div class="stat ${mods.length - done ? "warn" : ""}"><b>${mods.length - done}</b><span>Belum diikuti</span></div>`;
+        const ordered = mods.slice().sort((x, y) => (att.has(x.id) - att.has(y.id)));
+        $("list").innerHTML = ordered.length ? ordered.map((x) => {
+          const at = att.get(x.id);
+          return `<article class="p5m-card" id="m${x.id}">
+            <div class="row"><span class="badge blue">${esc(x.tag || "P5M")}</span><span class="muted small">${x.duration_min} menit</span>${at ? `<span class="badge green">Hadir ${fmtDateTime(at.attended_at)}</span>` : ""}</div>
+            <h3>${esc(x.title)}</h3>
+            <p style="margin:0">${esc(x.summary)}</p>
+            ${(x.key_points || []).length ? `<strong style="font-size:.95rem">Poin penting</strong><ul>${x.key_points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+            <div class="actions">
+              ${K3.canSpeak() ? `<button class="btn listen ${playing === x.id ? "on" : ""}" type="button" data-listen="${x.id}">${playing === x.id ? "Hentikan suara" : "Dengarkan"}</button>` : ""}
+              ${at ? "" : `<button class="btn" type="button" data-attend="${x.id}">Saya sudah mengikuti</button>`}
+            </div>
+          </article>`;
+        }).join("") : `<div class="panel empty">Belum ada materi P5M.</div>`;
+      }
+
+      $("list").addEventListener("click", async (e) => {
+        const l = e.target.closest("[data-listen]");
+        if (l) {
+          const id = Number(l.dataset.listen);
+          if (playing === id) { K3.stopSpeaking(); playing = null; return render(); }
+          const x = mods.find((q) => q.id === id);
+          const text = `${x.title}. ${x.summary} Poin penting. ${(x.key_points || []).join(". ")}.`;
+          playing = id;
+          if (!K3.speak(text, () => { playing = null; render(); })) toast("Perangkat ini tidak mendukung fitur suara.", "error");
+          return render();
+        }
+        const b = e.target.closest("[data-attend]");
+        if (b) {
+          b.disabled = true;
+          const id = Number(b.dataset.attend);
+          const { data, error } = await sb.rpc("attend_p5m", { p_module: id });
+          if (error) { b.disabled = false; return toast(error.message, "error"); }
+          att.set(id, { module_id: id, attended_at: data, method: "mandiri" });
+          toast("Kehadiran P5M tercatat. Terima kasih.");
+          render();
+        }
+      });
+      render();
+      if (location.hash) document.querySelector(location.hash)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    })();
+  </script>
+</body>
+</html>

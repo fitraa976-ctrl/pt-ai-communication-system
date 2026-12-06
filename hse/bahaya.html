@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Laporan Bahaya — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head"><div><h1>Laporan bahaya</h1><p id="sub">Laporan kondisi dan tindakan tidak aman dari pekerja. Tinjau secepatnya, terutama yang berisiko tinggi.</p></div></div>
+    <div class="stats" id="stats"></div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="panel flush-mobile">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="Cari kode, judul, atau lokasi" aria-label="Cari laporan">
+        <select id="f-sev" aria-label="Saring risiko"><option value="">Semua risiko</option><option value="HIGH">Tinggi</option><option value="MEDIUM">Sedang</option><option value="LOW">Rendah</option></select>
+        <select id="f-cat" aria-label="Saring jenis"><option value="">Semua jenis</option></select>
+        <select id="f-area" aria-label="Saring area"><option value="">Semua area</option></select>
+      </div>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th>Laporan</th><th>Risiko</th><th>Area</th><th>Status</th><th>Masuk</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="5" class="loading">Memuat…</td></tr></tbody>
+      </table></div>
+    </div>
+
+    <dialog id="dlg" aria-labelledby="dlg-title" style="width:min(760px, calc(100vw - 2rem))">
+      <div class="dialog-head"><h2 id="dlg-title"></h2></div>
+      <div class="dialog-body" id="dlg-body" style="max-height:72vh;overflow:auto"></div>
+      <div class="dialog-foot" id="dlg-foot"><button class="btn secondary" type="button" data-close>Tutup</button></div>
+    </dialog>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, fmtDate, toast } = App;
+      const me = await App.guard({ roles: ["hse", "admin"] });
+      if (!me) return;
+      App.renderShell(me, "hse/bahaya.html");
+      const canEdit = me.role === "hse";
+      if (!canEdit) document.getElementById("sub").textContent = "Tampilan baca saja. Tindak lanjut dilakukan oleh tim HSE.";
+      const $ = (id) => document.getElementById(id);
+      document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+      let rows = [], areas = [];
+      const TABS = [["open", "Perlu tindakan"], ["baru", "Baru"], ["ditinjau", "Ditinjau"], ["tindakan", "Diperbaiki"], ["closed", "Ditutup"], ["all", "Semua"]];
+      let tab = "open";
+      const isOpen = (r) => !["selesai", "ditolak"].includes(r.status);
+
+      $("f-cat").innerHTML += Object.entries(K3.HZ_CATEGORY).map(([k, c]) => `<option value="${k}">${c.label}</option>`).join("");
+
+      async function load() {
+        const [r, a] = await Promise.all([
+          sb.from("hazard_reports").select("*").order("created_at", { ascending: false }),
+          sb.from("areas").select("id, name").order("name"),
+        ]);
+        if (r.error) { $("rows").innerHTML = `<tr><td colspan="5"><div class="notice error">Data gagal dimuat.</div></td></tr>`; return; }
+        rows = r.data; areas = a.data || [];
+        if ($("f-area").options.length === 1) $("f-area").innerHTML += areas.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+        render();
+        App.refreshHazardBadge();
+      }
+      const areaName = (id) => areas.find((x) => x.id === id)?.name || "Lokasi lain";
+
+      function render() {
+        const open = rows.filter(isOpen);
+        const highOpen = open.filter((r) => r.severity === "HIGH").length;
+        const overdue = open.filter((r) => r.due_date && new Date(r.due_date + "T23:59:59") < new Date()).length;
+        const closed = rows.filter((r) => r.closed_at);
+        const hrs = closed.map((r) => (new Date(r.closed_at) - new Date(r.created_at)) / 36e5).sort((a, b) => a - b);
+        const med = hrs.length ? hrs[Math.floor(hrs.length / 2)] : null;
+        $("stats").innerHTML = `
+          <div class="stat ${rows.filter((r) => r.status === "baru").length ? "warn" : ""}"><b>${rows.filter((r) => r.status === "baru").length}</b><span>Baru, belum ditinjau</span></div>
+          <div class="stat ${highOpen ? "bad" : ""}"><b>${highOpen}</b><span>Risiko tinggi masih terbuka</span></div>
+          <div class="stat ${overdue ? "bad" : ""}"><b>${overdue}</b><span>Lewat target perbaikan</span></div>
+          <div class="stat"><b>${med === null ? "–" : med < 24 ? Math.round(med) + " jam" : (med / 24).toFixed(1).replace(".", ",") + " hari"}</b><span>Waktu penyelesaian (median)</span></div>`;
+
+        $("tabs").innerHTML = TABS.map(([k, l]) => {
+          const n = rows.filter((r) => k === "all" || (k === "open" ? isOpen(r) : k === "closed" ? !isOpen(r) : r.status === k)).length;
+          return `<button role="tab" data-t="${k}" aria-selected="${tab === k}">${l} (${n})</button>`;
+        }).join("");
+
+        const q = $("q").value.trim().toLowerCase();
+        const fs = $("f-sev").value, fc = $("f-cat").value, fa = Number($("f-area").value) || null;
+        const sev = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+        const list = rows.filter((r) => (tab === "all" || (tab === "open" ? isOpen(r) : tab === "closed" ? !isOpen(r) : r.status === tab))
+            && (!fs || r.severity === fs) && (!fc || r.category === fc) && (!fa || r.area_id === fa)
+            && (!q || `${r.code} ${r.title} ${r.location_detail || ""}`.toLowerCase().includes(q)))
+          .sort((a, b) => tab === "open" ? (sev[a.severity] - sev[b.severity]) || (new Date(a.created_at) - new Date(b.created_at)) : 0);
+        $("rows").innerHTML = list.length ? list.map((r) => {
+          const late = isOpen(r) && r.due_date && new Date(r.due_date + "T23:59:59") < new Date();
+          return `<tr class="${r.severity === "HIGH" && isOpen(r) ? "prio-high" : ""}">
+            <td data-label="Laporan"><div><a class="ann-title" href="#" data-open="${r.id}">${esc(r.title)}</a><div class="ann-meta">${esc(r.code)}, ${esc(K3.HZ_CATEGORY[r.category]?.label || "")}, ${r.is_anonymous ? "anonim" : esc(r.reporter_name || "")}</div></div></td>
+            <td data-label="Risiko"><div>${K3.badge(K3.HZ_SEVERITY, r.severity)}</div></td>
+            <td data-label="Area"><div>${esc(areaName(r.area_id))}${r.location_detail ? `<div class="ann-meta">${esc(r.location_detail)}</div>` : ""}</div></td>
+            <td data-label="Status"><div>${K3.badge(K3.HZ_STATUS, r.status)}${late ? ` <span class="badge red">Lewat target</span>` : ""}${r.pic ? `<div class="ann-meta">PIC: ${esc(r.pic)}</div>` : ""}</div></td>
+            <td data-label="Masuk">${fmtDateTime(r.created_at)}</td>
+          </tr>`;
+        }).join("") : `<tr><td colspan="5" class="empty">Tidak ada laporan di kelompok ini.</td></tr>`;
+      }
+      $("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) { tab = b.dataset.t; render(); } });
+      ["q", "f-sev", "f-cat", "f-area"].forEach((id) => $(id).addEventListener("input", render));
+      $("rows").addEventListener("click", (e) => { const a = e.target.closest("[data-open]"); if (a) { e.preventDefault(); openDetail(Number(a.dataset.open)); } });
+
+      async function openDetail(id) {
+        const r = rows.find((x) => x.id === id);
+        const [u, ph] = await Promise.all([
+          sb.from("hazard_report_updates").select("*").eq("report_id", id).order("created_at"),
+          sb.from("hazard_report_photos").select("path").eq("report_id", id),
+        ]);
+        let imgs = "";
+        if ((ph.data || []).length) {
+          const { data: urls } = await sb.storage.from("hazard-photos").createSignedUrls(ph.data.map((x) => x.path), 3600);
+          imgs = `<div class="hz-photos" style="margin-bottom:1rem">${(urls || []).filter((x) => x.signedUrl).map((x) => `<a href="${x.signedUrl}" target="_blank" rel="noopener"><img src="${x.signedUrl}" alt="Foto laporan"></a>`).join("")}</div>`;
+        }
+        $("dlg-title").textContent = `${r.code}: ${r.title}`;
+        $("dlg-body").innerHTML = `
+          <div class="actions" style="margin-bottom:.75rem">${K3.badge(K3.HZ_STATUS, r.status)} ${K3.badge(K3.HZ_SEVERITY, r.severity)}</div>
+          <dl class="kv" style="margin-bottom:1rem">
+            <dt>Pelapor</dt><dd>${r.is_anonymous ? "Anonim" : `${esc(r.reporter_name)} (${esc(r.reporter_nik)})`}</dd>
+            <dt>Jenis</dt><dd>${esc(K3.HZ_CATEGORY[r.category]?.label)}</dd>
+            <dt>Lokasi</dt><dd>${esc([areaName(r.area_id), r.location_detail].filter(Boolean).join(", "))}</dd>
+            <dt>Masuk</dt><dd>${fmtDateTime(r.created_at)}</dd>
+            <dt>Cerita</dt><dd>${esc(r.description)}</dd>
+            ${r.immediate_action ? `<dt>Tindakan sementara</dt><dd>${esc(r.immediate_action)}</dd>` : ""}
+          </dl>
+          ${imgs}
+          ${canEdit ? `<form class="panel" id="fu" style="padding:1rem;margin-bottom:1rem" novalidate>
+            <h3 style="margin-top:0">Tindak lanjut</h3>
+            <div id="fu-msg" class="notice error hidden"></div>
+            <div class="form-grid">
+              <div class="field"><label for="fu-status">Status</label><select id="fu-status">${Object.entries(K3.HZ_STATUS).map(([k, s]) => `<option value="${k}" ${r.status === k ? "selected" : ""}>${s.label}</option>`).join("")}</select></div>
+              <div class="field"><label for="fu-pic">Penanggung jawab (PIC)</label><input id="fu-pic" type="text" value="${esc(r.pic || "")}" placeholder="Contoh: Tim Maintenance, Rudi"></div>
+              <div class="field"><label for="fu-due">Target selesai</label><input id="fu-due" type="date" value="${r.due_date || ""}"></div>
+            </div>
+            <div class="field"><label for="fu-act">Tindakan perbaikan</label><textarea id="fu-act" rows="2" placeholder="Apa yang dilakukan untuk menghilangkan bahayanya?">${esc(r.corrective_action || "")}</textarea></div>
+            <div class="field"><label for="fu-note">Catatan untuk pelapor</label><input id="fu-note" type="text" placeholder="Wajib diisi saat menutup laporan"><div class="hint">Catatan tampil di riwayat yang bisa dilihat pelapor.</div></div>
+            <div class="actions"><button class="btn" type="submit">Simpan tindak lanjut</button>
+              <button class="btn secondary" type="button" id="fu-wa">Teruskan ke WhatsApp</button></div>
+          </form>` : ""}
+          <h3>Riwayat</h3>
+          <ul class="timeline">${(u.data || []).map((x) => `<li><strong>${esc(K3.HZ_STATUS[x.status]?.label || x.status)}</strong>${x.note ? `<div>${esc(x.note)}</div>` : ""}<div class="when">${fmtDateTime(x.created_at)}, ${esc(x.by_name || "")}</div></li>`).join("")}</ul>`;
+        $("dlg").showModal();
+        if (!canEdit) return;
+        $("fu-wa").addEventListener("click", () => {
+          const text = `*Laporan bahaya ${r.code}* (risiko ${K3.HZ_SEVERITY[r.severity].label.toLowerCase()})\n${r.title}\n\nLokasi: ${[areaName(r.area_id), r.location_detail].filter(Boolean).join(", ")}\nCerita: ${r.description}\n\nMohon segera ditindaklanjuti.${$("fu-due").value ? ` Target selesai ${fmtDate($("fu-due").value)}.` : ""}`;
+          window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+        });
+        $("fu").addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const st = $("fu-status").value, note = $("fu-note").value.trim();
+          if (["selesai", "ditolak"].includes(st) && note.length < 5) {
+            $("fu-msg").textContent = "Tulis catatan untuk pelapor (minimal 5 karakter) sebelum menutup laporan.";
+            return $("fu-msg").classList.remove("hidden");
+          }
+          const { error } = await sb.rpc("update_hazard_report", { p_id: r.id, p_status: st, p_note: note, p_pic: $("fu-pic").value, p_action: $("fu-act").value, p_due: $("fu-due").value || null });
+          if (error) { $("fu-msg").textContent = error.message; return $("fu-msg").classList.remove("hidden"); }
+          toast(`Tindak lanjut ${r.code} disimpan.`);
+          $("dlg").close();
+          await load();
+        });
+      }
+      await load();
+    })();
+  </script>
+</body>
+</html>

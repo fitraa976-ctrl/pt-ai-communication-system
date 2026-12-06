@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Konten K3 — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head"><div><h1>Konten K3</h1><p>Isi yang tampil di beranda dan halaman darurat pekerja.</p></div></div>
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-t="alerts" aria-selected="true">Peringatan aktif</button>
+      <button role="tab" data-t="settings" aria-selected="false">Rekor keselamatan</button>
+      <button role="tab" data-t="contacts" aria-selected="false">Nomor darurat</button>
+      <button role="tab" data-t="procs" aria-selected="false">Prosedur darurat</button>
+      <button role="tab" data-t="assembly" aria-selected="false">Titik kumpul</button>
+      <button role="tab" data-t="hazmat" aria-selected="false">Pustaka B3</button>
+    </div>
+    <div id="pane"><div class="loading">Memuat…</div></div>
+
+    <dialog id="dlg" aria-labelledby="dlg-title" style="width:min(640px, calc(100vw - 2rem))">
+      <form id="form" novalidate>
+        <div class="dialog-head"><h2 id="dlg-title"></h2></div>
+        <div class="dialog-body" id="dlg-body" style="max-height:70vh;overflow:auto"></div>
+        <div class="dialog-foot"><button class="btn secondary" type="button" data-close>Batal</button><button class="btn" type="submit">Simpan</button></div>
+      </form>
+    </dialog>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, fmtDate, toast } = App;
+      const me = await App.guard({ roles: ["hse"] });
+      if (!me) return;
+      App.renderShell(me, "hse/konten.html");
+      const $ = (id) => document.getElementById(id);
+      document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+      const [ar, sh] = await Promise.all([
+        sb.from("areas").select("id, name, assembly_point, is_active").order("name"),
+        sb.from("shifts").select("id, name").order("name"),
+      ]);
+      let areas = ar.data || [];
+      const shifts = sh.data || [];
+      const nm = (list, id) => list.find((x) => x.id === id)?.name;
+      const toLocal = (iso) => { if (!iso) return ""; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+
+      const KIND = { kebakaran: "Kebakaran", medis: "Medis / cedera", b3: "Tumpahan B3 / gas", gempa: "Gempa bumi", umum: "Umum" };
+
+      // Definisi tabel yang bisa dikelola
+      const CFG = {
+        alerts: {
+          table: "safety_alerts", order: ["ends_at", false], noun: "peringatan",
+          fields: [
+            { key: "title", label: "Judul peringatan", type: "text", req: true },
+            { key: "description", label: "Penjelasan dan instruksi", type: "textarea" },
+            { key: "level", label: "Tingkat", type: "select", options: () => Object.entries(K3.LEVEL).map(([k, v]) => [k, v.label]), def: "MEDIUM" },
+            { key: "area_id", label: "Area", type: "select", options: () => [["", "Semua area"], ...areas.map((a) => [a.id, a.name])] },
+            { key: "shift_id", label: "Shift", type: "select", options: () => [["", "Semua shift"], ...shifts.map((s) => [s.id, s.name])] },
+            { key: "starts_at", label: "Mulai", type: "datetime", def: () => new Date().toISOString() },
+            { key: "ends_at", label: "Berakhir", type: "datetime", req: true, def: () => new Date(Date.now() + 8 * 36e5).toISOString() },
+          ],
+          row: (x) => {
+            const now = new Date(), st = new Date(x.starts_at) > now ? "Terjadwal" : new Date(x.ends_at) <= now ? "Berakhir" : "Aktif";
+            return [`<strong>${esc(x.title)}</strong><div class="ann-meta">${esc(x.description || "")}</div>`, K3.badge(K3.LEVEL, x.level),
+              esc([nm(areas, x.area_id) || "Semua area", nm(shifts, x.shift_id)].filter(Boolean).join(", ")),
+              `${fmtDateTime(x.starts_at)}<br><span class="ann-meta">sampai ${fmtDateTime(x.ends_at)}</span>`,
+              `<span class="badge ${st === "Aktif" ? "green" : st === "Terjadwal" ? "blue" : "grey"}">${st}</span>`];
+          },
+          head: ["Peringatan", "Tingkat", "Untuk", "Waktu", "Status"],
+          extraActions: (x) => new Date(x.ends_at) > new Date() && new Date(x.starts_at) <= new Date() ? `<button class="btn secondary small" data-end="${x.id}">Akhiri sekarang</button>` : "",
+          del: true,
+        },
+        contacts: {
+          table: "emergency_contacts", order: ["sort", true], noun: "nomor darurat",
+          fields: [
+            { key: "name", label: "Nama layanan", type: "text", req: true },
+            { key: "phone", label: "Nomor telepon", type: "text", req: true },
+            { key: "description", label: "Keterangan", type: "text" },
+            { key: "sort", label: "Urutan tampil", type: "number", def: 10 },
+            { key: "is_active", label: "Tampilkan ke pekerja", type: "check", def: true },
+          ],
+          head: ["Layanan", "Nomor", "Urutan", "Status"],
+          row: (x) => [`<strong>${esc(x.name)}</strong><div class="ann-meta">${esc(x.description || "")}</div>`, `<a href="${K3.telHref(x.phone)}">${esc(K3.phoneText(x.phone))}</a>`, x.sort, x.is_active ? `<span class="badge green">Tampil</span>` : `<span class="badge grey">Disembunyikan</span>`],
+          del: true,
+        },
+        procs: {
+          table: "emergency_procedures", order: ["sort", true], noun: "prosedur",
+          fields: [
+            { key: "title", label: "Judul", type: "text", req: true },
+            { key: "kind", label: "Jenis", type: "select", options: () => Object.entries(KIND), def: "umum" },
+            { key: "steps", label: "Langkah-langkah (satu langkah per baris)", type: "lines", req: true },
+            { key: "sort", label: "Urutan tampil", type: "number", def: 10 },
+            { key: "is_active", label: "Tampilkan ke pekerja", type: "check", def: true },
+          ],
+          head: ["Prosedur", "Jenis", "Langkah", "Status"],
+          row: (x) => [`<strong>${esc(x.title)}</strong>`, esc(KIND[x.kind] || x.kind), `${(x.steps || []).length} langkah`, x.is_active ? `<span class="badge green">Tampil</span>` : `<span class="badge grey">Disembunyikan</span>`],
+          del: true,
+        },
+        hazmat: {
+          table: "hazmat", order: ["name", true], noun: "bahan",
+          fields: [
+            { key: "name", label: "Nama bahan", type: "text", req: true },
+            { key: "hazard_class", label: "Sifat bahaya", type: "text", req: true, ph: "Contoh: Mudah menyala, Korosif, Beracun" },
+            { key: "location", label: "Lokasi penyimpanan/pemakaian", type: "text" },
+            { key: "ppe", label: "APD wajib", type: "textarea" },
+            { key: "first_aid", label: "Pertolongan pertama", type: "textarea" },
+            { key: "storage", label: "Penyimpanan aman", type: "textarea" },
+            { key: "is_active", label: "Tampilkan ke pekerja", type: "check", def: true },
+          ],
+          head: ["Bahan", "Sifat bahaya", "Lokasi", "Status"],
+          row: (x) => [`<strong>${esc(x.name)}</strong>`, `<span class="hz-class">${esc(x.hazard_class)}</span>`, esc(x.location || "–"), x.is_active ? `<span class="badge green">Tampil</span>` : `<span class="badge grey">Disembunyikan</span>`],
+          note: "Ringkasan ini bukan pengganti SDS (lembar data keselamatan) resmi. Sesuaikan isinya dengan SDS dari pemasok bahan.",
+          del: true,
+        },
+      };
+
+      let tab = "alerts", data = [], editing = null;
+
+      async function show(t) {
+        tab = t;
+        if (location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
+        document.querySelectorAll("#tabs [data-t]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.t === t)));
+        if (t === "settings") return showSettings();
+        if (t === "assembly") return showAssembly();
+        const c = CFG[t];
+        const { data: rows, error } = await sb.from(c.table).select("*").order(c.order[0], { ascending: c.order[1] }).limit(200);
+        if (error) { $("pane").innerHTML = `<div class="notice error">Data gagal dimuat.</div>`; return; }
+        data = rows;
+        $("pane").innerHTML = `${c.note ? `<div class="notice info">${esc(c.note)}</div>` : ""}
+          <div class="actions" style="margin-bottom:.75rem"><button class="btn" type="button" id="add">Tambah ${c.noun}</button></div>
+          <div class="panel flush-mobile"><div class="table-wrap"><table class="data">
+            <thead><tr>${c.head.map((h) => `<th>${h}</th>`).join("")}<th>Aksi</th></tr></thead>
+            <tbody>${rows.length ? rows.map((x) => `<tr>${c.row(x).map((v, i) => `<td data-label="${c.head[i]}"><div>${v}</div></td>`).join("")}
+              <td class="actions-cell"><div class="actions"><button class="btn secondary small" data-edit="${x.id}">Ubah</button>${c.extraActions ? c.extraActions(x) : ""}${c.del ? `<button class="btn secondary small" data-del="${x.id}">Hapus</button>` : ""}</div></td></tr>`).join("")
+              : `<tr><td colspan="${c.head.length + 1}" class="empty">Belum ada ${c.noun}.</td></tr>`}</tbody>
+          </table></div></div>`;
+        $("add").addEventListener("click", () => openForm(null));
+      }
+
+      $("pane").addEventListener("click", async (e) => {
+        const ed = e.target.closest("[data-edit]"); if (ed) return openForm(data.find((x) => x.id === Number(ed.dataset.edit)));
+        const en = e.target.closest("[data-end]");
+        if (en) {
+          const { error } = await sb.from("safety_alerts").update({ ends_at: new Date(Date.now() + 1000).toISOString() }).eq("id", Number(en.dataset.end));
+          if (error) return toast(error.message, "error");
+          toast("Peringatan diakhiri."); return show(tab);
+        }
+        const dl = e.target.closest("[data-del]");
+        if (dl) {
+          if (!confirm("Hapus data ini? Tindakan ini tidak bisa dibatalkan.")) return;
+          const { error } = await sb.from(CFG[tab].table).delete().eq("id", Number(dl.dataset.del));
+          if (error) return toast(error.message, "error");
+          toast("Data dihapus."); return show(tab);
+        }
+      });
+
+      function fieldHtml(f, v) {
+        const id = "f-" + f.key;
+        if (f.type === "check") return `<label class="check-row" style="margin-bottom:1rem"><input type="checkbox" id="${id}" ${v ? "checked" : ""}> ${f.label}</label>`;
+        let input;
+        if (f.type === "textarea" || f.type === "lines") input = `<textarea id="${id}" rows="${f.type === "lines" ? 6 : 3}">${esc(f.type === "lines" ? (v || []).join("\n") : v || "")}</textarea>`;
+        else if (f.type === "select") input = `<select id="${id}">${f.options().map(([k, l]) => `<option value="${k}" ${String(v ?? "") === String(k) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+        else if (f.type === "datetime") input = `<input id="${id}" type="datetime-local" value="${toLocal(v)}">`;
+        else input = `<input id="${id}" type="text" ${f.type === "number" ? 'inputmode="numeric"' : ""} value="${esc(v ?? "")}" placeholder="${esc(f.ph || "")}">`;
+        return `<div class="field"><label for="${id}">${f.label}</label>${input}</div>`;
+      }
+
+      function openForm(x) {
+        editing = x;
+        const c = CFG[tab];
+        $("dlg-title").textContent = x ? `Ubah ${c.noun}` : `Tambah ${c.noun}`;
+        $("dlg-body").innerHTML = `<div id="msg" class="notice error hidden"></div>` + c.fields.map((f) => {
+          const v = x ? x[f.key] : (typeof f.def === "function" ? f.def() : f.def);
+          return fieldHtml(f, v);
+        }).join("");
+        $("dlg").showModal();
+      }
+
+      $("form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const c = CFG[tab], row = {};
+        for (const f of c.fields) {
+          const el = $("f-" + f.key);
+          let v;
+          if (f.type === "check") v = el.checked;
+          else if (f.type === "lines") v = el.value.split("\n").map((s) => s.trim()).filter(Boolean);
+          else if (f.type === "number") v = parseInt(el.value, 10) || 0;
+          else if (f.type === "datetime") v = el.value ? new Date(el.value).toISOString() : null;
+          else if (f.type === "select") v = el.value === "" ? null : (/^\d+$/.test(el.value) && f.key.endsWith("_id") ? Number(el.value) : el.value);
+          else v = el.value.trim() || null;
+          if (f.req && (v === null || v === "" || (Array.isArray(v) && !v.length))) {
+            $("msg").textContent = `${f.label} wajib diisi.`; return $("msg").classList.remove("hidden");
+          }
+          row[f.key] = v;
+        }
+        if (tab === "alerts") {
+          if (!row.starts_at) row.starts_at = new Date().toISOString();
+          if (new Date(row.ends_at) <= new Date(row.starts_at)) { $("msg").textContent = "Waktu berakhir harus setelah waktu mulai."; return $("msg").classList.remove("hidden"); }
+        }
+        const { error } = editing ? await sb.from(c.table).update(row).eq("id", editing.id) : await sb.from(c.table).insert(row);
+        if (error) { $("msg").textContent = "Gagal menyimpan: " + error.message; return $("msg").classList.remove("hidden"); }
+        $("dlg").close(); toast("Tersimpan."); show(tab);
+      });
+
+      async function showSettings() {
+        const { data: st } = await sb.from("safety_settings").select("*").maybeSingle();
+        $("pane").innerHTML = `<div class="grid-2" style="align-items:start">
+          <form class="panel" id="st-form" novalidate>
+            <h2>Rekor keselamatan</h2>
+            <p class="muted">Hari tanpa kecelakaan dihitung otomatis dari tanggal kecelakaan kerja terakhir yang menyebabkan pekerja kehilangan hari kerja (LTI).</p>
+            <div class="field"><label for="st-date">Tanggal kecelakaan (LTI) terakhir</label><input id="st-date" type="date" value="${st?.last_incident_date || ""}"></div>
+            <div class="field"><label for="st-target">Target hari tanpa kecelakaan</label><input id="st-target" type="text" inputmode="numeric" value="${st?.target_days || 500}"></div>
+            <div class="field"><label for="st-note">Catatan</label><input id="st-note" type="text" value="${esc(st?.note || "")}"></div>
+            <button class="btn" type="submit">Simpan</button>
+          </form>
+          <div><h2>Tampilan di beranda pekerja</h2><div id="st-preview">${K3.safetyCard(st)}</div></div></div>`;
+        $("st-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const row = { last_incident_date: $("st-date").value || null, target_days: Math.max(1, parseInt($("st-target").value, 10) || 500), note: $("st-note").value.trim() || null, updated_by: me.id };
+          if (row.last_incident_date && new Date(row.last_incident_date) > new Date()) return toast("Tanggal tidak boleh di masa depan.", "error");
+          const { error } = await sb.from("safety_settings").update(row).eq("id", 1);
+          if (error) return toast(error.message, "error");
+          toast("Rekor keselamatan disimpan."); showSettings();
+        });
+      }
+
+      async function showAssembly() {
+        $("pane").innerHTML = `<div class="panel flush-mobile"><p class="muted">Titik kumpul tampil di halaman Darurat sesuai area kerja masing-masing pekerja.</p>
+          <div class="table-wrap"><table class="data"><thead><tr><th>Area</th><th>Titik kumpul</th><th></th></tr></thead><tbody>
+          ${areas.map((a) => `<tr><td data-label="Area"><strong>${esc(a.name)}</strong></td>
+            <td data-label="Titik kumpul"><input type="text" id="ap-${a.id}" value="${esc(a.assembly_point || "")}" placeholder="Contoh: Titik Kumpul A, lapangan parkir utara"></td>
+            <td class="actions-cell"><button class="btn secondary small" data-ap="${a.id}">Simpan</button></td></tr>`).join("")}
+          </tbody></table></div></div>`;
+        $("pane").querySelectorAll("[data-ap]").forEach((b) => b.addEventListener("click", async () => {
+          const id = Number(b.dataset.ap), v = $("ap-" + id).value.trim() || null;
+          const { error } = await sb.from("areas").update({ assembly_point: v }).eq("id", id);
+          if (error) return toast(error.message, "error");
+          areas = areas.map((a) => a.id === id ? { ...a, assembly_point: v } : a);
+          toast("Titik kumpul disimpan.");
+        }));
+      }
+
+      $("tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) show(b.dataset.t); });
+      window.addEventListener("hashchange", () => show(location.hash.slice(1) || "alerts"));
+      show(CFG[location.hash.slice(1)] || ["settings", "assembly"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "alerts");
+    })();
+  </script>
+</body>
+</html>

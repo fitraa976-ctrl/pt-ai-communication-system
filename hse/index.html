@@ -16,7 +16,12 @@
       </div>
     </div>
 
+    <div id="safety"></div>
     <div class="stats" id="stats"><div class="loading">Memuat…</div></div>
+    <section class="panel" id="hz-panel" style="margin-bottom:1rem">
+      <div class="page-head" style="margin-bottom:.5rem"><div><h2 style="margin:0">Laporan bahaya terbuka</h2></div><a class="btn small secondary" href="bahaya.html">Semua laporan</a></div>
+      <div class="table-wrap"><table class="data"><thead><tr><th>Laporan</th><th>Risiko</th><th>Status</th><th>Masuk</th></tr></thead><tbody id="hz-rows"><tr><td colspan="4" class="loading">Memuat…</td></tr></tbody></table></div>
+    </section>
 
     <div class="grid-2">
       <section class="panel">
@@ -52,6 +57,7 @@
   <script src="../assets/js/config.js"></script>
   <script src="../assets/js/app.js"></script>
   <script src="../assets/js/pengumuman.js"></script>
+  <script src="../assets/js/k3.js"></script>
   <script>
     (async () => {
       const { sb, esc } = App;
@@ -60,12 +66,23 @@
       App.renderShell(me, "hse/index.html");
       document.getElementById("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
 
-      const [emp, prof, ann, rec] = await Promise.all([
+      const [emp, prof, ann, rec, st, hz, al] = await Promise.all([
         sb.from("employees").select("id, status, departments(name), areas(name), shifts(name)"),
         sb.from("profiles").select("employee_id, role, is_active"),
         sb.from("announcements").select("id, title, priority, confirm_type, status, expires_at, published_at").eq("status", "published").order("published_at", { ascending: false }),
         sb.from("announcement_recipients").select("announcement_id, opened_at, confirmed_at"),
+        sb.from("safety_settings").select("*").maybeSingle(),
+        sb.from("hazard_reports").select("id, code, title, severity, status, created_at, due_date").not("status", "in", "(selesai,ditolak)").order("created_at", { ascending: false }),
+        sb.from("safety_alerts").select("id, starts_at, ends_at").gt("ends_at", new Date().toISOString()),
       ]);
+      document.getElementById("safety").innerHTML = K3.safetyCard(st.data);
+      const hzOpen = hz.data || [];
+      const sevOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+      document.getElementById("hz-rows").innerHTML = hzOpen.length ? hzOpen.slice().sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]).slice(0, 6).map((r) => `<tr class="${r.severity === "HIGH" ? "prio-high" : ""}">
+          <td data-label="Laporan"><div><a class="ann-title" href="bahaya.html">${esc(r.title)}</a><div class="ann-meta">${esc(r.code)}</div></div></td>
+          <td data-label="Risiko"><div>${K3.badge(K3.HZ_SEVERITY, r.severity)}</div></td>
+          <td data-label="Status"><div>${K3.badge(K3.HZ_STATUS, r.status)}</div></td>
+          <td data-label="Masuk">${App.fmtDateTime(r.created_at)}</td></tr>`).join("") : `<tr><td colspan="4" class="empty">Tidak ada laporan bahaya yang terbuka.</td></tr>`;
       if (emp.error || prof.error) {
         document.getElementById("stats").innerHTML = `<div class="notice error">Data gagal dimuat. Muat ulang halaman.</div>`;
         return;
@@ -86,6 +103,9 @@
       const highOpen = activeAnn.filter((a) => a.priority === "HIGH" && doneOf(a).done < doneOf(a).total).length;
 
       document.getElementById("stats").innerHTML = `
+        <div class="stat ${hzOpen.filter((r) => r.status === "baru").length ? "warn" : ""}"><b>${hzOpen.filter((r) => r.status === "baru").length}</b><span>Laporan bahaya baru</span></div>
+        <div class="stat ${hzOpen.some((r) => r.severity === "HIGH") ? "bad" : ""}"><b>${hzOpen.filter((r) => r.severity === "HIGH").length}</b><span>Bahaya risiko tinggi terbuka</span></div>
+        <div class="stat"><b>${(al.data || []).filter((a) => K3.isAlertActive(a)).length}</b><span>Peringatan aktif</span></div>
         <div class="stat"><b>${activeAnn.length}</b><span>Pengumuman aktif</span></div>
         <div class="stat ${highOpen ? "bad" : ""}"><b>${highOpen}</b><span>Prioritas tinggi belum tuntas</span></div>
         <div class="stat"><b>${active.length}</b><span>Karyawan aktif</span></div>

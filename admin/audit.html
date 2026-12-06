@@ -58,6 +58,17 @@
         import_karyawan: "Import karyawan",
         tambah_master: "Tambah master data",
         ubah_master: "Ubah master data",
+        buat_pengumuman: "Buat draft pengumuman",
+        ubah_pengumuman: "Ubah pengumuman",
+        hapus_draft_pengumuman: "Hapus draft pengumuman",
+        terbitkan_pengumuman: "Terbitkan pengumuman",
+        terbitkan_ulang_pengumuman: "Terbitkan ulang pengumuman",
+        arsipkan_pengumuman: "Arsipkan pengumuman",
+        buka_arsip_pengumuman: "Tampilkan lagi pengumuman",
+        tindak_lanjut_bahaya: "Tindak lanjut laporan bahaya",
+        tambah_konten: "Tambah konten K3",
+        ubah_konten: "Ubah konten K3",
+        hapus_konten: "Hapus konten K3",
       };
       const KOLOM = {
         nik: "NIK", full_name: "nama", email: "email", phone: "no HP", position: "jabatan",
@@ -93,6 +104,9 @@
         if (["department", "area", "shift"].includes(d.entity)) {
           return `${x.jenis || d.entity} "${x.nama}"${x.aktif === false ? " (nonaktif)" : ""}`;
         }
+        if (d.entity === "pengumuman") return `"${x.judul || ""}"${x.penerima ? `, ${x.penerima} penerima` : ""}${x.versi ? `, versi ${x.versi}` : ""}`;
+        if (d.entity === "laporan_bahaya") return `${x.kode || ""}: ${x.dari || ""} ke ${x.ke || ""}`;
+        if (["peringatan", "p5m", "kontak_darurat", "prosedur_darurat", "b3", "rekor_keselamatan"].includes(d.entity)) return `${d.entity.replace("_", " ")}: ${x.judul || ""}`;
         if (x.nik && x.nik !== d.actor_nik) parts.push(`Akun ${x.nik}`);
         if (x.role) parts.push(`peran ${ROLE_LABEL[x.role] || x.role}`);
         if (x.full_name) parts.push(`nama "${x.full_name}"`);

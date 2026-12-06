@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Darurat — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:760px">
+    <section class="sos-head">
+      <h1>Keadaan darurat</h1>
+      <p>Tetap tenang. Utamakan keselamatan diri, lalu hubungi nomor di bawah.</p>
+    </section>
+    <div id="offline-note" class="notice warn hidden"></div>
+    <h2 style="font-size:1.15rem">Telepon langsung</h2>
+    <div class="call-list" id="calls"><div class="loading">Memuat…</div></div>
+    <div id="assembly"></div>
+    <h2 style="font-size:1.15rem;margin-top:1.25rem">Langkah saat darurat</h2>
+    <div id="procs"></div>
+    <p style="margin-top:1rem"><a class="btn secondary" href="b3.html">Buka Pustaka B3 (bahan kimia)</a></p>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc } = App;
+      const me = await App.guard({ roles: ["employee", "hse", "admin"] });
+      if (!me) return;
+      App.renderShell(me, "pekerja/darurat.html");
+      const $ = (id) => document.getElementById(id);
+
+      let data = null;
+      try {
+        const [c, p, e] = await Promise.all([
+          sb.from("emergency_contacts").select("name, phone, description, sort").eq("is_active", true).order("sort"),
+          sb.from("emergency_procedures").select("title, kind, steps, sort").eq("is_active", true).order("sort"),
+          me.employee_id ? sb.from("employees").select("areas(name, assembly_point)").eq("id", me.employee_id).maybeSingle() : Promise.resolve({ data: null }),
+        ]);
+        if (c.error || p.error) throw new Error("gagal");
+        data = { contacts: c.data, procs: p.data, area: e.data?.areas || null };
+        K3.saveOffline("darurat-" + me.id, data);
+      } catch (_) {
+        const cached = K3.loadOffline("darurat-" + me.id);
+        if (cached) {
+          data = cached.data;
+          $("offline-note").textContent = "Tidak ada koneksi. Menampilkan data darurat yang tersimpan terakhir kali.";
+          $("offline-note").classList.remove("hidden");
+        }
+      }
+      if (!data) {
+        $("calls").innerHTML = `<div class="notice error">Data darurat gagal dimuat dan belum tersimpan di perangkat ini. Hubungi pengawas atau pos keamanan terdekat.</div>`;
+        return;
+      }
+      const PHONE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></svg>`;
+      $("calls").innerHTML = data.contacts.map((c) => `<a class="call" href="${K3.telHref(c.phone)}">
+        <span class="phone-ic">${PHONE}</span>
+        <span class="call-text"><b>${esc(c.name)}</b><small>${esc(c.description || "")}</small></span>
+        <span class="num">${esc(K3.phoneText(c.phone))}</span></a>`).join("") || `<div class="panel empty">Belum ada nomor darurat. Hubungi tim HSE.</div>`;
+      if (data.area?.assembly_point) {
+        $("assembly").innerHTML = `<div class="assembly"><span class="muted small">Titik kumpul untuk ${esc(data.area.name)}</span><b>${esc(data.area.assembly_point)}</b></div>`;
+      }
+      $("procs").innerHTML = data.procs.map((p, i) => `<details class="proc" ${i === 0 ? "open" : ""}>
+        <summary><span class="kind-dot kind-${p.kind}"></span>${esc(p.title)}</summary>
+        <ol>${(p.steps || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol></details>`).join("");
+    })();
+  </script>
+</body>
+</html>

@@ -8,7 +8,7 @@
   });
 
   const ROLE_LABEL = { admin: "Administrator", hse: "HSE Team", employee: "Pekerja" };
-  const HOME = { admin: "admin/index.html", hse: "hse/index.html", employee: "pekerja/index.html" };
+  const HOME = { admin: "admin/index.html", hse: "hse/index.html", employee: "pekerja/beranda.html" };
 
   // Jalur ke folder utama situs (diisi tiap halaman lewat <body data-root="../">)
   const root = () => document.body.dataset.root || "";
@@ -126,6 +126,7 @@
     admin: [
       { href: "admin/index.html", label: "Kelola Akun" },
       { href: "hse/pengumuman.html", label: "Pengumuman" },
+      { href: "hse/bahaya.html", label: "Laporan Bahaya" },
       { href: "hse/laporan.html", label: "Laporan" },
       { href: "hse/karyawan.html", label: "Data Karyawan" },
       { href: "admin/audit.html", label: "Audit Log" },
@@ -133,16 +134,32 @@
     hse: [
       { href: "hse/index.html", label: "Dashboard" },
       { href: "hse/pengumuman.html", label: "Pengumuman" },
+      { href: "hse/bahaya.html", label: "Laporan Bahaya", hazardBadge: true },
+      { href: "hse/p5m.html", label: "P5M" },
+      { href: "hse/konten.html", label: "Konten K3" },
       { href: "hse/laporan.html", label: "Laporan" },
       { href: "hse/karyawan.html", label: "Data Karyawan" },
       { href: "hse/master.html", label: "Master Data" },
     ],
     employee: [
-      { href: "pekerja/index.html", label: "Inbox", badge: true },
+      { href: "pekerja/beranda.html", label: "Beranda", icon: "home", bottom: true },
+      { href: "pekerja/index.html", label: "Inbox", badge: true, icon: "inbox", bottom: true },
+      { href: "pekerja/lapor.html", label: "Lapor Bahaya", short: "Lapor", icon: "alert", bottom: true },
+      { href: "pekerja/p5m.html", label: "P5M", icon: "book", bottom: true },
+      { href: "pekerja/darurat.html", label: "Darurat", icon: "sos", bottom: true },
       { href: "pekerja/riwayat.html", label: "Riwayat" },
       { href: "pekerja/profil.html", label: "Profil" },
     ],
   };
+
+  const ICONS = {
+    home: '<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-8.5Z"/>',
+    inbox: '<path d="M4 5h16v14H4z"/><path d="M4 13h4l2 3h4l2-3h4"/>',
+    alert: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".6"/>',
+    book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M8 7h7M8 11h7"/>',
+    sos: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><circle cx="12" cy="16.5" r=".6"/>',
+  };
+  const icon = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ""}</svg>`;
 
   const LOGO = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 3.8 9.3 9 10 5.2-.7 9-5 9-10V6l-9-4Z" fill="#0b6e4f"/><path d="M10.6 7h2.8v3.6H17v2.8h-3.6V17h-2.8v-3.6H7v-2.8h3.6V7Z" fill="#fff"/></svg>`;
 
@@ -151,7 +168,7 @@
     const links = (NAV[profile.role] || [])
       .map(
         (n) =>
-          `<a href="${root()}${n.href}"${n.href === current ? ' aria-current="page"' : ""}>${esc(n.label)}${n.badge ? ' <span class="nav-badge hidden" data-inbox-badge></span>' : ""}</a>`
+          `<a href="${root()}${n.href}"${n.href === current ? ' aria-current="page"' : ""}>${esc(n.label)}${n.badge ? ' <span class="nav-badge hidden" data-inbox-badge></span>' : ""}${n.hazardBadge ? ' <span class="nav-badge urgent hidden" data-hazard-badge></span>' : ""}</a>`
       )
       .join("");
 
@@ -195,7 +212,27 @@
       btn.setAttribute("aria-expanded", "false");
     });
     header.querySelector("[data-logout]").addEventListener("click", () => signOut("keluar"));
+    // Menu bawah di HP (portal pekerja)
+    const bottom = (NAV[profile.role] || []).filter((n) => n.bottom);
+    if (bottom.length) {
+      const bar = document.createElement("nav");
+      bar.className = "bottom-nav";
+      bar.setAttribute("aria-label", "Menu cepat");
+      bar.innerHTML = bottom.map((n) => `<a href="${root()}${n.href}"${n.href === current ? ' aria-current="page"' : ""} class="${n.icon === "sos" ? "is-sos" : ""}">
+        <span class="bn-icon">${icon(n.icon)}${n.badge ? '<span class="nav-badge hidden" data-inbox-badge></span>' : ""}</span>
+        <span>${esc(n.short || n.label)}</span></a>`).join("");
+      document.body.appendChild(bar);
+      document.body.classList.add("has-bottom-nav");
+    }
     if (profile.role === "employee") refreshInboxBadge();
+    if (profile.role === "hse") refreshHazardBadge();
+  }
+
+  async function refreshHazardBadge() {
+    const els = document.querySelectorAll("[data-hazard-badge]");
+    if (!els.length) return;
+    const { count } = await sb.from("hazard_reports").select("id", { count: "exact", head: true }).eq("status", "baru");
+    els.forEach((el) => { el.textContent = count || 0; el.classList.toggle("hidden", !count); });
   }
 
   // Jumlah pengumuman yang masih perlu ditindaklanjuti pekerja
@@ -212,12 +249,14 @@
   }
 
   async function refreshInboxBadge() {
-    const el = document.querySelector("[data-inbox-badge]");
-    if (!el) return;
+    const els = document.querySelectorAll("[data-inbox-badge]");
+    if (!els.length) return;
     const list = await pendingAnnouncements();
-    el.textContent = list.length;
-    el.classList.toggle("hidden", list.length === 0);
-    el.classList.toggle("urgent", list.some((r) => r.announcements.priority === "HIGH"));
+    els.forEach((el) => {
+      el.textContent = list.length;
+      el.classList.toggle("hidden", list.length === 0);
+      el.classList.toggle("urgent", list.some((r) => r.announcements.priority === "HIGH"));
+    });
   }
 
   // Panggil Edge Function kelola akun; kembalikan pesan error yang jelas
@@ -301,11 +340,12 @@
     const base = new URL(root() || "./", location.href).href;
     if (!next.startsWith(base)) return null;
     const rel = next.slice(base.length);
-    const area = { admin: ["admin/", "hse/pengumuman", "hse/karyawan", "hse/laporan"], hse: ["hse/"], employee: ["pekerja/"] }[role] || [];
+    const area = { admin: ["admin/", "hse/pengumuman", "hse/karyawan", "hse/laporan", "hse/bahaya"], hse: ["hse/"], employee: ["pekerja/"] }[role] || [];
     return area.some((p) => rel.startsWith(p)) ? rel : null;
   }
 
   window.App = {
+    refreshHazardBadge,
     takeNext,
     refreshInboxBadge,
     pendingAnnouncements,

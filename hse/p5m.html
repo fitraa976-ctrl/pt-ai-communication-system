@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>P5M — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head"><div><h1>P5M & Toolbox Talk</h1><p>Materi pembicaraan keselamatan 5 menit dan kehadiran pekerja.</p></div>
+      <button class="btn" type="button" id="btn-add">Tambah materi</button></div>
+    <div class="panel flush-mobile">
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th>Materi</th><th>Durasi</th><th>Kehadiran</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="5" class="loading">Memuat…</td></tr></tbody>
+      </table></div>
+    </div>
+
+    <dialog id="dlg" aria-labelledby="dlg-title" style="width:min(640px, calc(100vw - 2rem))">
+      <form id="form" novalidate>
+        <div class="dialog-head"><h2 id="dlg-title">Tambah materi</h2></div>
+        <div class="dialog-body">
+          <div id="msg" class="notice error hidden"></div>
+          <div class="field"><label for="f-title">Judul</label><input id="f-title" type="text" maxlength="150"></div>
+          <div class="form-grid">
+            <div class="field"><label for="f-tag">Label</label><input id="f-tag" type="text" maxlength="30" placeholder="Contoh: APD, Musim hujan"></div>
+            <div class="field"><label for="f-dur">Durasi (menit)</label><input id="f-dur" type="text" inputmode="numeric" value="5"></div>
+          </div>
+          <div class="field"><label for="f-sum">Ringkasan materi</label><textarea id="f-sum" rows="4"></textarea></div>
+          <div class="field"><label for="f-kp">Poin penting (satu poin per baris)</label><textarea id="f-kp" rows="4"></textarea></div>
+          <label class="check-row"><input type="checkbox" id="f-act" checked> Tampilkan ke pekerja</label>
+        </div>
+        <div class="dialog-foot"><button class="btn secondary" type="button" data-close>Batal</button><button class="btn" type="submit">Simpan</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-att" aria-labelledby="att-title" style="width:min(720px, calc(100vw - 2rem))">
+      <div class="dialog-head"><h2 id="att-title">Kehadiran</h2></div>
+      <div class="dialog-body" style="max-height:68vh;overflow:auto">
+        <p class="muted">Centang pekerja yang hadir di sesi tatap muka (misalnya pekerja tanpa HP), lalu simpan.</p>
+        <div class="toolbar"><input type="search" id="att-q" placeholder="Cari nama atau NIK"><select id="att-area"><option value="">Semua area</option></select></div>
+        <div class="table-wrap"><table class="data"><thead><tr><th></th><th>Pekerja</th><th>Area dan shift</th><th>Status</th></tr></thead><tbody id="att-rows"></tbody></table></div>
+      </div>
+      <div class="dialog-foot"><button class="btn secondary" type="button" data-close>Tutup</button><button class="btn" type="button" id="att-save">Catat hadir</button></div>
+    </dialog>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, toast } = App;
+      const me = await App.guard({ roles: ["hse"] });
+      if (!me) return;
+      App.renderShell(me, "hse/p5m.html");
+      const $ = (id) => document.getElementById(id);
+      document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+      let mods = [], att = [], emps = [], editing = null, current = null;
+      const [e, s, ar] = await Promise.all([
+        sb.from("employees").select("id, nik, full_name, status, area_id, areas(name), shifts(name)").eq("status", "Aktif").order("full_name"),
+        sb.from("profiles").select("employee_id, role").in("role", ["hse", "admin"]),
+        sb.from("areas").select("id, name").order("name"),
+      ]);
+      const staff = new Set((s.data || []).map((x) => x.employee_id));
+      emps = (e.data || []).filter((x) => !staff.has(x.id));
+      $("att-area").innerHTML += (ar.data || []).map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("");
+
+      async function load() {
+        const [m, a] = await Promise.all([
+          sb.from("p5m_modules").select("*").order("created_at", { ascending: false }),
+          sb.from("p5m_attendance").select("module_id, employee_id, attended_at, method"),
+        ]);
+        mods = m.data || []; att = a.data || [];
+        $("rows").innerHTML = mods.length ? mods.map((x) => {
+          const n = att.filter((q) => q.module_id === x.id && emps.some((em) => em.id === q.employee_id)).length;
+          return `<tr class="${x.is_active ? "" : "inactive"}">
+            <td data-label="Materi"><div><strong>${esc(x.title)}</strong><div class="ann-meta">${esc(x.tag || "")}</div></div></td>
+            <td data-label="Durasi">${x.duration_min} menit</td>
+            <td data-label="Kehadiran"><div style="min-width:150px">${Ann.pctBar(n, emps.length)}</div></td>
+            <td data-label="Status"><div>${x.is_active ? `<span class="badge green">Tampil</span>` : `<span class="badge grey">Disembunyikan</span>`}</div></td>
+            <td class="actions-cell"><div class="actions"><button class="btn secondary small" data-edit="${x.id}">Ubah</button><button class="btn secondary small" data-att="${x.id}">Kehadiran</button></div></td>
+          </tr>`;
+        }).join("") : `<tr><td colspan="5" class="empty">Belum ada materi. Tambahkan materi P5M pertama.</td></tr>`;
+      }
+
+      function open(x) {
+        editing = x || null;
+        $("msg").classList.add("hidden");
+        $("dlg-title").textContent = x ? "Ubah materi" : "Tambah materi";
+        $("f-title").value = x?.title || ""; $("f-tag").value = x?.tag || ""; $("f-dur").value = x?.duration_min || 5;
+        $("f-sum").value = x?.summary || ""; $("f-kp").value = (x?.key_points || []).join("\n"); $("f-act").checked = x ? x.is_active : true;
+        $("dlg").showModal();
+      }
+      $("btn-add").addEventListener("click", () => open(null));
+      $("rows").addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-edit]"); if (b) return open(mods.find((x) => x.id === Number(b.dataset.edit)));
+        const a = ev.target.closest("[data-att]"); if (a) return openAtt(mods.find((x) => x.id === Number(a.dataset.att)));
+      });
+      $("form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const row = {
+          title: $("f-title").value.trim(), tag: $("f-tag").value.trim() || null,
+          duration_min: Math.max(1, Math.min(60, parseInt($("f-dur").value, 10) || 5)),
+          summary: $("f-sum").value.trim(),
+          key_points: $("f-kp").value.split("\n").map((t) => t.trim()).filter(Boolean),
+          is_active: $("f-act").checked,
+        };
+        if (row.title.length < 3 || row.summary.length < 10) { $("msg").textContent = "Isi judul (min. 3 karakter) dan ringkasan (min. 10 karakter)."; return $("msg").classList.remove("hidden"); }
+        const { error } = editing ? await sb.from("p5m_modules").update(row).eq("id", editing.id) : await sb.from("p5m_modules").insert(row);
+        if (error) { $("msg").textContent = error.message; return $("msg").classList.remove("hidden"); }
+        $("dlg").close(); toast("Materi disimpan."); load();
+      });
+
+      // ---------- Kehadiran ----------
+      function renderAtt() {
+        const q = $("att-q").value.trim().toLowerCase(), fa = Number($("att-area").value) || null;
+        const here = new Map(att.filter((x) => x.module_id === current.id).map((x) => [x.employee_id, x]));
+        $("att-rows").innerHTML = emps.filter((x) => (!q || `${x.nik} ${x.full_name}`.toLowerCase().includes(q)) && (!fa || x.area_id === fa)).map((x) => {
+          const h = here.get(x.id);
+          return `<tr><td>${h ? "" : `<input type="checkbox" data-emp="${x.id}" aria-label="Hadir ${esc(x.full_name)}">`}</td>
+            <td data-label="Pekerja"><div><strong>${esc(x.full_name)}</strong><br><span class="nik small">${esc(x.nik)}</span></div></td>
+            <td data-label="Area dan shift"><div>${esc(x.areas?.name || "–")}<br><span class="muted small">${esc(x.shifts?.name || "–")}</span></div></td>
+            <td data-label="Status"><div>${h ? `<span class="badge green">Hadir</span><div class="ann-meta">${fmtDateTime(h.attended_at)}, ${h.method === "mandiri" ? "mandiri" : "dicatat HSE"}</div>` : `<span class="badge grey">Belum</span>`}</div></td></tr>`;
+        }).join("");
+      }
+      function openAtt(m) { current = m; $("att-title").textContent = `Kehadiran: ${m.title}`; renderAtt(); $("dlg-att").showModal(); }
+      $("att-q").addEventListener("input", renderAtt);
+      $("att-area").addEventListener("change", renderAtt);
+      $("att-save").addEventListener("click", async () => {
+        const ids = [...document.querySelectorAll("#att-rows input[data-emp]:checked")].map((x) => Number(x.dataset.emp));
+        if (!ids.length) return toast("Belum ada pekerja yang dicentang.", "error");
+        const { error } = await sb.from("p5m_attendance").insert(ids.map((id) => ({ module_id: current.id, employee_id: id, method: "dicatat_hse" })));
+        if (error) return toast(error.message, "error");
+        toast(`${ids.length} pekerja dicatat hadir.`);
+        await load(); renderAtt();
+      });
+      await load();
+    })();
+  </script>
+</body>
+</html>

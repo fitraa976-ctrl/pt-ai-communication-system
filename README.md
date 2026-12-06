@@ -36,4 +36,11 @@ Versi HTML ini menggantikan versi Laravel sebelumnya. Rancangan lengkap ada di d
 - [x] Tahap 3: Pengumuman (draft, target penerima, frasa, lampiran, terbit, terbit ulang, arsip)
 - [x] Tahap 4: Portal pekerja (inbox, baca & konfirmasi frasa, riwayat, profil)
 - [x] Tahap 5: Monitoring dan laporan (rekap per kelompok, WhatsApp, ekspor Excel, laporan kepatuhan)
-- [ ] Tahap 6: PWA dan rilis
+- [x] Tahap 6: Konten K3 dan lapor bahaya
+  - Beranda pekerja: rekor hari tanpa kecelakaan, peringatan aktif per area/shift, P5M terbaru
+  - Lapor bahaya dua arah: pekerja kirim (boleh anonim, maks. 3 foto), HSE tindak lanjut (status, PIC, target, catatan), pelapor memantau riwayatnya
+  - P5M / toolbox talk: materi bisa didengarkan (suara bahasa Indonesia), absen mandiri atau dicatat HSE
+  - Darurat: telepon satu sentuh, titik kumpul sesuai area, prosedur, tetap tampil saat sinyal hilang (data terakhir)
+  - Pustaka B3 ringkas (bukan pengganti SDS resmi)
+  - HSE: halaman Laporan Bahaya, P5M, dan Konten K3; semua perubahan konten tercatat di audit log
+- [ ] Tahap 7: PWA (bisa dipasang di HP, mode offline) dan cek akhir rilis

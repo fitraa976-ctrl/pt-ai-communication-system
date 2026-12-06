@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Beranda — PT AI Communication System</title>
+  <meta name="theme-color" content="#0b6e4f">
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:760px">
+    <div class="page-head"><div><h1 id="hello">Beranda</h1><p id="today"></p></div></div>
+    <div id="safety"></div>
+    <div class="quick-grid">
+      <a class="quick q-report" href="lapor.html"><b>Lapor bahaya</b><span>Lihat kondisi tidak aman? Laporkan dalam 1 menit.</span></a>
+      <a class="quick q-sos" href="darurat.html"><b>Darurat</b><span>Nomor penting, titik kumpul, langkah darurat.</span></a>
+    </div>
+    <div id="alerts"></div>
+    <div id="pending"></div>
+    <div id="p5m"></div>
+    <div id="myreports"></div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime } = App;
+      const me = await App.guard({ roles: ["employee"] });
+      if (!me) return;
+      App.renderShell(me, "pekerja/beranda.html");
+      const $ = (id) => document.getElementById(id);
+      $("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
+      $("today").textContent = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" }) + ". Utamakan keselamatan hari ini.";
+
+      const [set, emp, al, areas, shifts, mods, att, reps] = await Promise.all([
+        sb.from("safety_settings").select("*").maybeSingle(),
+        sb.from("employees").select("id, area_id, shift_id, areas(name, assembly_point)").eq("id", me.employee_id).maybeSingle(),
+        sb.from("safety_alerts").select("*").gt("ends_at", new Date().toISOString()),
+        sb.from("areas").select("id, name"),
+        sb.from("shifts").select("id, name"),
+        sb.from("p5m_modules").select("id, title, tag, duration_min, summary").eq("is_active", true).order("created_at", { ascending: false }),
+        sb.from("p5m_attendance").select("module_id"),
+        sb.from("hazard_reports").select("id, code, title, status, updated_at").order("created_at", { ascending: false }).limit(3),
+      ]);
+
+      $("safety").innerHTML = K3.safetyCard(set.data);
+      const nm = (list, id) => (list.data || []).find((x) => x.id === id)?.name;
+
+      const mine = K3.alertsFor(al.data || [], emp.data);
+      $("alerts").innerHTML = `<div class="section-title"><h2>Peringatan aktif untuk Anda</h2></div>` + (mine.length
+        ? `<div class="alert-list">${mine.map((a) => K3.alertCard(a, { area: nm(areas, a.area_id), shift: nm(shifts, a.shift_id) })).join("")}</div>`
+        : `<div class="panel empty" style="padding:1rem">Tidak ada peringatan khusus untuk area dan shift Anda saat ini.</div>`);
+
+      const pend = await App.pendingAnnouncements();
+      const prio = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+      if (pend.length) {
+        const { data: anns } = await sb.from("announcements").select("id, title, priority").in("id", pend.map((r) => r.announcement_id));
+        const list = (anns || []).sort((a, b) => prio[a.priority] - prio[b.priority]).slice(0, 3);
+        $("pending").innerHTML = `<div class="section-title"><h2>Pengumuman belum dituntaskan (${pend.length})</h2><a href="index.html">Buka inbox</a></div>
+          <div class="inbox">${list.map((a) => `<a class="inbox-card ${a.priority} ${a.priority === "HIGH" ? "alert-high" : ""}" href="baca.html?id=${a.id}"><h3 style="margin-top:0">${esc(a.title)}</h3><div class="cta">Baca dan tuntaskan</div></a>`).join("")}</div>`;
+      }
+
+      const attended = new Set((att.data || []).map((x) => x.module_id));
+      const next = (mods.data || []).find((m) => !attended.has(m.id));
+      $("p5m").innerHTML = `<div class="section-title"><h2>P5M untuk Anda</h2><a href="p5m.html">Semua materi</a></div>` + (next
+        ? `<a class="p5m-card" href="p5m.html#m${next.id}" style="text-decoration:none;color:inherit"><div class="row"><span class="badge blue">${esc(next.tag || "P5M")}</span><span class="muted small">${next.duration_min} menit</span></div><h3>${esc(next.title)}</h3><span class="muted">${esc(next.summary.slice(0, 140))}${next.summary.length > 140 ? "…" : ""}</span><span class="cta" style="color:var(--green);font-weight:700">Baca atau dengarkan materi</span></a>`
+        : `<div class="panel empty" style="padding:1rem">Semua materi P5M sudah Anda ikuti. Mantap!</div>`);
+
+      if ((reps.data || []).length) {
+        $("myreports").innerHTML = `<div class="section-title"><h2>Laporan bahaya Anda</h2><a href="lapor.html#saya">Lihat semua</a></div>
+          <div class="inbox">${reps.data.map((r) => `<a class="inbox-card LOW" href="lapor.html#r${r.id}"><div class="row">${K3.badge(K3.HZ_STATUS, r.status)}<span class="muted small">${esc(r.code)}</span></div><h3>${esc(r.title)}</h3><div class="when">Diperbarui ${fmtDateTime(r.updated_at)}</div></a>`).join("")}</div>`;
+      }
+    })();
+  </script>
+</body>
+</html>
