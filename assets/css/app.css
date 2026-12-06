@@ -1392,3 +1392,18 @@ a { color: var(--green-dark); }
 @media (prefers-reduced-motion: reduce) {
   .auth-bg, .auth-card, .wave, .auth-input.invalid input { animation: none !important; }
 }
+
+/* ===== Tahap 7: aplikasi HP (PWA) & mode offline ===== */
+.offline-page {
+  min-height: 100vh; max-width: none; margin: 0; display: grid; place-items: center; padding: 1.5rem;
+  background: radial-gradient(120% 80% at 10% 0%, #064e3b 0%, var(--slate, #0f172a) 60%);
+}
+.offline-card {
+  width: min(440px, 100%); background: rgba(255, 255, 255, 0.96); border-radius: 20px;
+  padding: 2rem 1.6rem 1.4rem; text-align: center; box-shadow: 0 30px 60px -25px rgba(0, 0, 0, 0.6);
+}
+.offline-card h1 { font-size: 1.35rem; margin: 0.8rem 0 0.4rem; color: var(--slate, #0f172a); letter-spacing: -0.02em; }
+.offline-card p { color: #475569; margin: 0 0 1rem; }
+.offline-ic { color: #0284c7; }
+.offline-actions { display: grid; gap: 0.6rem; margin: 1.2rem 0 1rem; }
+.offline-actions .btn { width: 100%; justify-content: center; }

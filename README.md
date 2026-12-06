@@ -15,6 +15,8 @@ Versi HTML ini menggantikan versi Laravel sebelumnya. Rancangan lengkap ada di d
 | Folder / file | Isi |
 | --- | --- |
 | `index.html` | Halaman login (NIK + password) |
+| `offline.html` | Halaman saat tidak ada internet (tombol ke Darurat dan B3) |
+| `manifest.webmanifest`, `sw.js` | Supaya web bisa dipasang di HP seperti aplikasi dan Darurat/B3 bisa dibuka offline |
 | `ganti-password.html` | Ganti password; wajib saat login pertama |
 | `admin/` | Portal Administrator: kelola akun, audit log |
 | `hse/` | Portal HSE |
@@ -27,7 +29,21 @@ Versi HTML ini menggantikan versi Laravel sebelumnya. Rancangan lengkap ada di d
 
 - Kunci di `assets/js/config.js` adalah kunci publik (publishable). Aturan akses dijalankan di database.
 - Kunci rahasia (service role) hanya ada di Edge Function di server Supabase, tidak pernah di repo ini.
+- Semua tabel memakai Row Level Security; pengunjung yang belum login tidak punya izin ke tabel mana pun.
+- Semua file (foto karyawan, lampiran, foto bahaya) disimpan di bucket privat dan dibuka lewat link sementara.
+- Setiap halaman memasang Content Security Policy: halaman hanya boleh menghubungi situs ini dan project Supabase-nya.
+- Service worker hanya menyimpan file tampilan. Data dari Supabase tidak pernah disimpan olehnya.
+  Data darurat untuk mode offline disimpan halaman di perangkat pengguna yang sudah login, dan dihapus saat keluar.
 - Semua data adalah data contoh, bukan data pekerja asli.
+
+### Saat merilis versi baru
+
+Naikkan `VERSION` di `sw.js` (misalnya `ptai-v7.0.1`) supaya HP yang sudah memasang aplikasi mengambil file terbaru.
+
+### Pengaturan yang dilakukan di dashboard Supabase (sekali saja)
+
+- Authentication → Providers → Email: panjang password minimal 8 karakter (sama dengan aturan di web).
+- Leaked password protection (cek password bocor) tersedia di paket Supabase berbayar; aktifkan saat sudah pakai paket Pro.
 
 ## Status
 
@@ -43,4 +59,8 @@ Versi HTML ini menggantikan versi Laravel sebelumnya. Rancangan lengkap ada di d
   - Darurat: telepon satu sentuh, titik kumpul sesuai area, prosedur, tetap tampil saat sinyal hilang (data terakhir)
   - Pustaka B3 ringkas (bukan pengganti SDS resmi)
   - HSE: halaman Laporan Bahaya, P5M, dan Konten K3; semua perubahan konten tercatat di audit log
-- [ ] Tahap 7: PWA (bisa dipasang di HP, mode offline) dan cek akhir rilis
+- [x] Tahap 7: Aplikasi HP (PWA) dan cek akhir rilis
+  - Bisa dipasang di layar utama HP (Android: menu akun → "Pasang aplikasi di HP"; iPhone: Safari → Bagikan → Tambah ke Layar Utama)
+  - Darurat dan Pustaka B3 tetap terbuka tanpa internet; halaman lain menampilkan halaman offline dan kembali otomatis saat online
+  - Pengerasan akses database untuk pengunjung tanpa login, Content Security Policy di semua halaman
+  - Cek akhir: semua link dan file halaman diperiksa, tes otomatis tampilan dan mode offline lulus

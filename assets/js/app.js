@@ -8,7 +8,7 @@
   // Tab atau browser baru akan diminta login lagi (cocok untuk HP/komputer bersama).
   try {
     if (localStorage.getItem("ptai-remember") === "0" && !sessionStorage.getItem("ptai-tab")) {
-      Object.keys(localStorage).filter((k) => k.startsWith("ptai-auth")).forEach((k) => localStorage.removeItem(k));
+      Object.keys(localStorage).filter((k) => k.startsWith("ptai-auth") || k === "ptai-profile").forEach((k) => localStorage.removeItem(k));
     }
     sessionStorage.setItem("ptai-tab", "1");
   } catch (_) {}
@@ -61,7 +61,7 @@
     });
   }
 
-  function toast(message, type = "ok") {
+  function toast(message, type = "ok", ms = 0) {
     let area = document.getElementById("toast-area");
     if (!area) {
       area = document.createElement("div");
@@ -74,7 +74,7 @@
     el.className = "toast" + (type === "error" ? " error" : "");
     el.textContent = message;
     area.appendChild(el);
-    setTimeout(() => el.remove(), type === "error" ? 6000 : 3500);
+    setTimeout(() => el.remove(), ms || (type === "error" ? 6000 : 3500));
   }
 
   // Password sementara yang mudah dibacakan (tanpa huruf/angka yang mirip: 0/O, 1/l/I)
@@ -87,26 +87,68 @@
     return `${word}${num}!`;
   }
 
+  // Gagal karena tidak ada internet (bukan karena akun/izin)?
+  function isNetworkError(err) {
+    if (!err) return false;
+    if (err.name === "AuthRetryableFetchError") return true;
+    return /failed to fetch|networkerror|load failed|network request failed|fetch/i.test(String(err.message || err));
+  }
+
   async function currentProfile() {
-    const { data: sessionData } = await sb.auth.getSession();
+    const { data: sessionData, error: sessionError } = await sb.auth.getSession();
     const session = sessionData?.session;
-    if (!session) return { session: null, profile: null };
-    const { data: profile } = await sb
+    if (!session) return { session: null, profile: null, error: sessionError || null };
+    const { data: profile, error } = await sb
       .from("profiles")
       .select("id, nik, full_name, role, employee_id, is_active, must_change_password, last_login_at")
       .eq("id", session.user.id)
       .maybeSingle();
-    return { session, profile };
+    // Simpan ringkasan profil untuk mode offline (halaman Darurat & B3)
+    try {
+      if (profile) localStorage.setItem("ptai-profile", JSON.stringify(profile));
+    } catch (_) {}
+    return { session, profile, error: error || null };
+  }
+
+  // Profil tersimpan, hanya dipakai saat offline dan hanya bila
+  // sesi login di perangkat ini masih milik orang yang sama.
+  function cachedProfile() {
+    try {
+      const p = JSON.parse(localStorage.getItem("ptai-profile") || "null");
+      const auth = JSON.parse(localStorage.getItem("ptai-auth") || "null");
+      const uid = auth?.user?.id;
+      return p && uid && p.id === uid && p.is_active ? p : null;
+    } catch (_) { return null; }
   }
 
   async function signOut(reason) {
-    await sb.auth.signOut();
+    const { error } = await sb.auth.signOut();
+    if (error) await sb.auth.signOut({ scope: "local" }); // tetap keluar walau offline
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k === "ptai-profile" || k.startsWith("ptai-offline-darurat-"))
+        .forEach((k) => localStorage.removeItem(k));
+    } catch (_) {}
     go("index.html" + (reason ? `?pesan=${reason}` : ""));
   }
 
-  // Penjaga halaman: cek login, status akun, wajib ganti password, dan peran
-  async function guard({ roles = null, allowMustChange = false } = {}) {
-    const { session, profile } = await currentProfile();
+  // Penjaga halaman: cek login, status akun, wajib ganti password, dan peran.
+  // offline: true → halaman boleh dibuka tanpa internet (Darurat, B3).
+  async function guard({ roles = null, allowMustChange = false, offline = false } = {}) {
+    // Perangkat jelas sedang offline: jangan tunggu koneksi yang pasti gagal
+    if (!navigator.onLine) {
+      const cached = offline ? cachedProfile() : null;
+      if (cached && (!roles || roles.includes(cached.role))) return { ...cached, offline: true };
+      go("offline.html?from=" + encodeURIComponent(location.pathname + location.search));
+      return null;
+    }
+    const { session, profile, error } = await currentProfile();
+    if (!profile && (isNetworkError(error) || !navigator.onLine)) {
+      const cached = offline ? cachedProfile() : null;
+      if (cached && (!roles || roles.includes(cached.role))) return { ...cached, offline: true };
+      go("offline.html?from=" + encodeURIComponent(location.pathname + location.search));
+      return null;
+    }
     if (!session) {
       // Simpan halaman tujuan (mis. link pengumuman dari WhatsApp) agar dibuka setelah login
       try { sessionStorage.setItem("ptai-next", location.href); } catch (_) { /* abaikan */ }
@@ -201,6 +243,7 @@
                 <strong>${esc(profile.full_name)}</strong><br>
                 <span class="muted small">NIK ${esc(profile.nik)}, ${esc(ROLE_LABEL[profile.role])}</span>
               </div>
+              <button role="menuitem" type="button" class="hidden" data-install>Pasang aplikasi di HP</button>
               <a role="menuitem" href="${root()}ganti-password.html">Ganti password</a>
               <button role="menuitem" type="button" data-logout>Keluar</button>
             </div>
@@ -234,8 +277,54 @@
       document.body.appendChild(bar);
       document.body.classList.add("has-bottom-nav");
     }
+    header.querySelectorAll("[data-install]").forEach((b) => b.addEventListener("click", promptInstall));
+    updateInstallUI();
+    if (profile.offline) return; // badge butuh internet; halaman menampilkan pesan offline sendiri
     if (profile.role === "employee") refreshInboxBadge();
     if (profile.role === "hse") refreshHazardBadge();
+  }
+
+  // ---------- Pasang sebagai aplikasi (PWA) ----------
+  let installEvent = null;
+  const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function canInstall() {
+    return !isStandalone() && (!!installEvent || isIOS());
+  }
+  function updateInstallUI() {
+    const show = canInstall();
+    document.querySelectorAll("[data-install]").forEach((el) => el.classList.toggle("hidden", !show));
+  }
+  async function promptInstall() {
+    if (installEvent) {
+      installEvent.prompt();
+      const { outcome } = await installEvent.userChoice;
+      installEvent = null;
+      updateInstallUI();
+      if (outcome === "accepted") toast("Aplikasi sedang dipasang di HP Anda.");
+      return;
+    }
+    if (isIOS()) {
+      toast("Di iPhone: buka di Safari, ketuk tombol Bagikan (kotak dengan panah ke atas), lalu pilih \"Tambah ke Layar Utama\".", "ok", 9000);
+      return;
+    }
+    toast("Buka menu browser (titik tiga), lalu pilih \"Instal aplikasi\" atau \"Tambahkan ke layar utama\".", "ok", 9000);
+  }
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installEvent = e;
+    updateInstallUI();
+  });
+  window.addEventListener("appinstalled", () => {
+    installEvent = null;
+    updateInstallUI();
+  });
+
+  // Daftarkan service worker (hanya di https atau localhost)
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register(root() + "sw.js").catch(() => { /* web tetap jalan tanpa offline */ });
+    });
   }
 
   async function refreshHazardBadge() {
@@ -355,6 +444,10 @@
   }
 
   window.App = {
+    canInstall,
+    promptInstall,
+    cachedProfile,
+    isNetworkError,
     refreshHazardBadge,
     takeNext,
     refreshInboxBadge,

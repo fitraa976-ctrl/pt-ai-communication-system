@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Masuk — PT AI Communication System</title>
   <meta name="theme-color" content="#0f172a">
+  <!-- pwa+keamanan -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Portal K3">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- /pwa+keamanan -->
   <link rel="preload" as="image" href="assets/img/kantor.jpg" media="(min-width: 721px)">
   <link rel="preload" as="image" href="assets/img/kantor-sm.jpg" media="(max-width: 720px)">
   <link rel="stylesheet" href="assets/css/app.css">
@@ -140,10 +152,16 @@
       try { $("remember").checked = localStorage.getItem("ptai-remember") !== "0"; } catch (_) {}
 
       // Sudah login? langsung ke portal
-      const { session, profile } = await App.currentProfile();
+      if (!navigator.onLine && App.cachedProfile()) { go("offline.html?from=index.html"); return; }
+      const { session, profile, error: profErr } = await App.currentProfile();
       if (session && profile?.is_active) {
         go(profile.must_change_password ? "ganti-password.html" : HOME[profile.role]);
         return;
+      }
+      // Offline: yang sudah pernah login diarahkan ke halaman offline (ada tombol Darurat & B3)
+      if (!profile && (App.isNetworkError(profErr) || !navigator.onLine)) {
+        if (App.cachedProfile()) { go("offline.html?from=index.html"); return; }
+        show("Tidak ada koneksi internet. Sambungkan internet dulu untuk masuk.");
       }
 
       // ---------- Interaksi ----------
