@@ -2,63 +2,92 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Masuk — PT AI Communication System</title>
-  <meta name="theme-color" content="#0b6e4f">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="preload" as="image" href="assets/img/kantor.jpg" media="(min-width: 721px)">
+  <link rel="preload" as="image" href="assets/img/kantor-sm.jpg" media="(max-width: 720px)">
   <link rel="stylesheet" href="assets/css/app.css">
 </head>
-<body data-root="">
-  <div class="login-page">
-    <section class="login-sign" aria-label="Tentang sistem">
-      <div>
-        <svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="3" fill="#fff"/><path d="M12 3.5 4.5 6.8v5c0 4.2 3.2 7.8 7.5 8.6 4.3-.8 7.5-4.4 7.5-8.6v-5L12 3.5Z" fill="#0b6e4f"/><path d="M10.8 7.5h2.4v3.3h3.3v2.4h-3.3v3.3h-2.4v-3.3H7.5v-2.4h3.3V7.5Z" fill="#fff"/></svg>
-        <h1 class="sign-title">Informasi K3 sampai ke setiap pekerja</h1>
-        <p>Platform komunikasi HSE PT AI. Baca pengumuman keselamatan, lalu konfirmasi bahwa Anda sudah membacanya.</p>
-        <ul class="sign-rules">
-          <li>
-            <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff"/><path d="m7 12.5 3.2 3.2L17.5 8.5" stroke="#0b6e4f" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Masuk dengan NIK dan password dari Administrator.</span>
-          </li>
-          <li>
-            <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 23 21H1L12 2Z" fill="#f5c400" stroke="#17202a" stroke-width="1.2"/><path d="M12 9v5" stroke="#17202a" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="#17202a"/></svg>
-            <span>Ganti password saat pertama kali masuk.</span>
-          </li>
-          <li>
-            <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1f5aa6"/><path d="M8 11V8.5a4 4 0 0 1 8 0V11" stroke="#fff" stroke-width="2" fill="none"/><rect x="6.5" y="11" width="11" height="7.5" rx="1.5" fill="#fff"/></svg>
-            <span>Jangan bagikan password kepada siapa pun.</span>
-          </li>
-        </ul>
+<body data-root="" class="auth-body">
+  <main class="auth">
+    <div class="auth-bg" aria-hidden="true"></div>
+
+    <section class="auth-hero">
+      <div class="auth-brand">
+        <span class="auth-logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24"><path d="M12 2 3 6v6c0 5 3.8 9.3 9 10 5.2-.7 9-5 9-10V6l-9-4Z" fill="#059669"/><path d="M10.6 7h2.8v3.6H17v2.8h-3.6V17h-2.8v-3.6H7v-2.8h3.6V7Z" fill="#fff"/></svg>
+        </span>
+        <span><b>PT AI Communication</b><small>Komunikasi K3</small></span>
       </div>
-      <p class="small sign-foot">Belum punya akun atau lupa password? Hubungi Administrator atau tim HSE.</p>
+      <div class="auth-hero-text">
+        <h2>Pulang dengan selamat itu bagian dari pekerjaan.</h2>
+        <p>Pengumuman keselamatan, laporan bahaya, P5M, dan nomor darurat dalam satu portal.</p>
+      </div>
     </section>
 
-    <section class="login-form-side">
-      <form class="login-box" id="login-form" novalidate>
-        <span class="login-badge"><i><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 4h2.8v6.6H20v2.8h-6.6V20h-2.8v-6.6H4v-2.8h6.6V4Z" fill="#fff"/></svg></i>Portal Komunikasi K3</span>
-        <h1>Masuk</h1>
-        <p class="muted">Gunakan NIK dan password Anda.</p>
+    <section class="auth-card" aria-labelledby="auth-title">
+      <div class="auth-card-top">
+        <span class="auth-logo sm" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 2 3 6v6c0 5 3.8 9.3 9 10 5.2-.7 9-5 9-10V6l-9-4Z" fill="#059669"/><path d="M10.6 7h2.8v3.6H17v2.8h-3.6V17h-2.8v-3.6H7v-2.8h3.6V7Z" fill="#fff"/></svg>
+        </span>
+        <span class="auth-pill"><i></i>Portal K3 &amp; Wellbeing</span>
+      </div>
 
-        <div id="login-msg" class="notice hidden" role="alert"></div>
+      <h1 id="auth-title">Halo Rekan AI Communication! <span class="wave" aria-hidden="true">👋</span></h1>
+      <p class="auth-sub">Kerja cerdas, tetap aman dan nyaman hari ini.</p>
 
-        <div class="field">
+      <div id="login-msg" class="auth-msg hidden" role="alert"></div>
+
+      <form id="login-form" novalidate>
+        <div class="auth-field">
           <label for="nik">NIK</label>
-          <input id="nik" name="nik" type="text" autocomplete="username" autocapitalize="characters" spellcheck="false" required>
-        </div>
-
-        <div class="field">
-          <label for="password">Password</label>
-          <div class="input-row">
-            <input id="password" name="password" type="password" autocomplete="current-password" required>
-            <button class="btn secondary" type="button" id="toggle-pw" aria-controls="password" aria-pressed="false">Lihat</button>
+          <div class="auth-input">
+            <svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16.2c.6-1.5 1.8-2.3 3.2-2.3s2.6.8 3.2 2.3M14.5 10h4M14.5 13.5h3"/></svg>
+            <input id="nik" name="nik" type="text" inputmode="text" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="Contoh: 100001" required>
           </div>
         </div>
 
-        <button class="btn block" type="submit" id="login-btn">Masuk</button>
+        <div class="auth-field">
+          <label for="password">Password</label>
+          <div class="auth-input">
+            <svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>
+            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password" required>
+            <button type="button" class="auth-eye" id="toggle-pw" aria-controls="password" aria-label="Tampilkan password" aria-pressed="false">
+              <svg class="eye-on" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.6 3.6M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg>
+            </button>
+          </div>
+          <p class="auth-caps hidden" id="caps">Caps Lock sedang menyala.</p>
+        </div>
 
-        <p class="small muted" style="margin-top:1.25rem">Lupa password? Minta Administrator mereset password Anda.</p>
+        <div class="auth-row">
+          <label class="auth-check"><input type="checkbox" id="remember" checked><span></span>Ingat saya</label>
+          <button type="button" class="auth-link" id="forgot-btn" aria-expanded="false" aria-controls="forgot">Lupa password?</button>
+        </div>
+
+        <div class="auth-forgot hidden" id="forgot">
+          Password direset oleh Administrator. Hubungi Admin atau tim HSE dan sebutkan NIK Anda, lalu Anda akan mendapat password sementara.
+        </div>
+
+        <button class="auth-btn" type="submit" id="login-btn">
+          <span class="spin" aria-hidden="true"></span>
+          <span class="label">Masuk ke Portal K3</span>
+          <svg class="arrow" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
       </form>
+
+      <div class="auth-tip" aria-live="polite">
+        <span class="auth-tip-ic" aria-hidden="true">💡</span>
+        <p><b>Tips K3 hari ini:</b> <span id="tip"></span></p>
+        <button type="button" class="auth-tip-next" id="tip-next" aria-label="Tips lainnya">
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11A8 8 0 1 0 18 17M20 5v6h-6"/></svg>
+        </button>
+      </div>
+
+      <p class="auth-foot">Belum punya akun? Akun dibuat oleh Administrator. Jangan bagikan password kepada siapa pun.</p>
     </section>
-  </div>
+  </main>
 
   <script src="assets/js/vendor/supabase.js"></script>
   <script src="assets/js/config.js"></script>
@@ -66,20 +95,49 @@
   <script>
     (async () => {
       const { sb, nikToEmail, HOME, go } = App;
-      const form = document.getElementById("login-form");
-      const msg = document.getElementById("login-msg");
-      const btn = document.getElementById("login-btn");
+      const $ = (id) => document.getElementById(id);
+      const form = $("login-form"), msg = $("login-msg"), btn = $("login-btn");
 
+      // ---------- Tips K3 acak ----------
+      const TIPS = [
+        "Istirahatkan mata setiap 20 menit menatap layar: lihat benda sejauh 6 meter selama 20 detik.",
+        "Atur layar sejajar mata dan punggung bersandar penuh supaya leher tidak tegang.",
+        "Minum air putih secara rutin, jangan tunggu haus.",
+        "Rapikan kabel di lantai supaya tidak ada yang tersandung.",
+        "Jangan menumpuk banyak colokan di satu stopkontak.",
+        "Ketahui letak APAR dan titik kumpul terdekat dari tempat kerja Anda.",
+        "Pegang pegangan tangga saat naik dan turun, apalagi sambil membawa barang.",
+        "Lihat kondisi tidak aman? Laporkan lewat menu Lapor Bahaya, boleh tanpa nama.",
+        "Bangun dan regangkan badan sebentar setiap satu jam duduk.",
+        "Pakai APD sesuai area kerja, walau hanya masuk sebentar.",
+      ];
+      let tipIdx = Math.floor(Math.random() * TIPS.length);
+      const tipEl = $("tip");
+      function showTip(i, animate) {
+        tipIdx = (i + TIPS.length) % TIPS.length;
+        if (!animate) { tipEl.textContent = TIPS[tipIdx]; return; }
+        tipEl.classList.add("out");
+        setTimeout(() => { tipEl.textContent = TIPS[tipIdx]; tipEl.classList.remove("out"); }, 180);
+      }
+      showTip(tipIdx, false);
+      $("tip-next").addEventListener("click", () => showTip(tipIdx + 1, true));
+
+      // ---------- Pesan ----------
       function show(text, type = "error") {
         msg.textContent = text;
-        msg.className = "notice " + type;
+        msg.className = "auth-msg " + type;
       }
-
-      // Pesan dari halaman lain (mis. akun dinonaktifkan)
+      function setLoading(on) {
+        btn.disabled = on;
+        btn.classList.toggle("loading", on);
+        btn.querySelector(".label").textContent = on ? "Memeriksa…" : "Masuk ke Portal K3";
+      }
       const pesan = new URLSearchParams(location.search).get("pesan");
       if (pesan === "nonaktif") show("Akun Anda dinonaktifkan. Hubungi Administrator.");
       if (pesan === "tanpa-profil") show("Akun belum terdaftar lengkap. Hubungi Administrator.");
-      if (pesan === "keluar") show("Anda sudah keluar.", "ok");
+      if (pesan === "keluar") show("Anda sudah keluar. Sampai jumpa lagi!", "ok");
+
+      try { $("remember").checked = localStorage.getItem("ptai-remember") !== "0"; } catch (_) {}
 
       // Sudah login? langsung ke portal
       const { session, profile } = await App.currentProfile();
@@ -88,58 +146,68 @@
         return;
       }
 
-      document.getElementById("toggle-pw").addEventListener("click", (e) => {
-        const input = document.getElementById("password");
+      // ---------- Interaksi ----------
+      $("toggle-pw").addEventListener("click", (e) => {
+        const input = $("password"), b = e.currentTarget;
         const showing = input.type === "text";
         input.type = showing ? "password" : "text";
-        e.currentTarget.textContent = showing ? "Lihat" : "Sembunyikan";
-        e.currentTarget.setAttribute("aria-pressed", String(!showing));
+        b.setAttribute("aria-pressed", String(!showing));
+        b.setAttribute("aria-label", showing ? "Tampilkan password" : "Sembunyikan password");
+        input.focus();
       });
+      $("password").addEventListener("keyup", (e) => {
+        if (e.getModifierState) $("caps").classList.toggle("hidden", !e.getModifierState("CapsLock"));
+      });
+      $("forgot-btn").addEventListener("click", (e) => {
+        const box = $("forgot"), open = box.classList.toggle("hidden") === false;
+        e.currentTarget.setAttribute("aria-expanded", String(open));
+      });
+      ["nik", "password"].forEach((id) => $(id).addEventListener("input", () => {
+        $(id).closest(".auth-input").classList.remove("invalid");
+      }));
+
+      // ---------- Login ----------
+      async function login(nik, password) {
+        const { error } = await sb.auth.signInWithPassword({ email: nikToEmail(nik), password });
+        if (error) {
+          if (error.code === "user_banned" || /banned/i.test(error.message)) return { error: "Akun Anda dinonaktifkan. Hubungi Administrator." };
+          if (error.code === "invalid_credentials" || error.status === 400) return { error: "NIK atau password belum cocok. Periksa lagi, lalu coba masuk." };
+          if (error.status === 429) return { error: "Terlalu banyak percobaan. Tunggu beberapa menit, lalu coba lagi." };
+          return { error: "Tidak bisa terhubung ke server. Periksa koneksi internet, lalu coba lagi." };
+        }
+        await sb.rpc("record_login");
+        const { profile: p } = await App.currentProfile();
+        if (!p || !p.is_active) {
+          await sb.auth.signOut();
+          return { error: p ? "Akun Anda dinonaktifkan. Hubungi Administrator." : "Akun belum terdaftar lengkap. Hubungi Administrator." };
+        }
+        return { profile: p };
+      }
 
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const nik = form.nik.value.trim();
-        const password = form.password.value;
-        if (!nik || !password) {
-          show("Isi NIK dan password.");
-          return;
+        const nik = form.nik.value.trim(), password = form.password.value;
+        const empty = [["nik", !nik], ["password", !password]].filter(([, x]) => x).map(([id]) => id);
+        if (empty.length) {
+          empty.forEach((id) => $(id).closest(".auth-input").classList.add("invalid"));
+          $(empty[0]).focus();
+          return show(empty.length === 2 ? "Isi NIK dan password dulu, ya." : empty[0] === "nik" ? "NIK belum diisi." : "Password belum diisi.");
         }
+        setLoading(true);
+        msg.className = "auth-msg hidden";
+        try {
+          localStorage.setItem("ptai-remember", $("remember").checked ? "1" : "0");
+          sessionStorage.setItem("ptai-tab", "1");
+        } catch (_) {}
 
-        btn.disabled = true;
-        btn.textContent = "Memeriksa…";
-        msg.className = "notice hidden";
-
-        const { error } = await sb.auth.signInWithPassword({ email: nikToEmail(nik), password });
-
+        const { profile: p, error } = await login(nik, password);
         if (error) {
-          btn.disabled = false;
-          btn.textContent = "Masuk";
-          if (error.code === "user_banned" || /banned/i.test(error.message)) {
-            show("Akun Anda dinonaktifkan. Hubungi Administrator.");
-          } else if (error.code === "invalid_credentials" || error.status === 400) {
-            show("NIK atau password salah. Periksa lagi, lalu coba masuk.");
-          } else {
-            show("Tidak bisa terhubung ke server. Periksa koneksi internet, lalu coba lagi.");
-          }
+          setLoading(false);
+          show(error);
+          $("password").select();
           return;
         }
-
-        await sb.rpc("record_login");
-        const { profile: p } = await App.currentProfile();
-        if (!p) {
-          await sb.auth.signOut();
-          btn.disabled = false;
-          btn.textContent = "Masuk";
-          show("Akun belum terdaftar lengkap. Hubungi Administrator.");
-          return;
-        }
-        if (!p.is_active) {
-          await sb.auth.signOut();
-          btn.disabled = false;
-          btn.textContent = "Masuk";
-          show("Akun Anda dinonaktifkan. Hubungi Administrator.");
-          return;
-        }
+        btn.querySelector(".label").textContent = "Berhasil, membuka portal…";
         const next = App.takeNext(p.role);
         if (p.must_change_password) {
           if (next) try { sessionStorage.setItem("ptai-next", new URL(next, location.href).href); } catch (_) {}

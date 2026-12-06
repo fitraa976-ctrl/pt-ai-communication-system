@@ -3,7 +3,17 @@
 // =====================================================
 (function () {
   const cfg = window.APP_CONFIG;
-  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
+
+  // "Ingat saya" tidak dicentang: sesi hanya berlaku selama tab browser terbuka.
+  // Tab atau browser baru akan diminta login lagi (cocok untuk HP/komputer bersama).
+  try {
+    if (localStorage.getItem("ptai-remember") === "0" && !sessionStorage.getItem("ptai-tab")) {
+      Object.keys(localStorage).filter((k) => k.startsWith("ptai-auth")).forEach((k) => localStorage.removeItem(k));
+    }
+    sessionStorage.setItem("ptai-tab", "1");
+  } catch (_) {}
+
+  const sb =window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: "ptai-auth" },
   });
 
@@ -161,7 +171,7 @@
   };
   const icon = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ""}</svg>`;
 
-  const LOGO = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 3.8 9.3 9 10 5.2-.7 9-5 9-10V6l-9-4Z" fill="#0b6e4f"/><path d="M10.6 7h2.8v3.6H17v2.8h-3.6V17h-2.8v-3.6H7v-2.8h3.6V7Z" fill="#fff"/></svg>`;
+  const LOGO = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 3.8 9.3 9 10 5.2-.7 9-5 9-10V6l-9-4Z" fill="#059669"/><path d="M10.6 7h2.8v3.6H17v2.8h-3.6V17h-2.8v-3.6H7v-2.8h3.6V7Z" fill="#fff"/></svg>`;
 
   // Bangun kepala halaman (logo, menu, akun)
   function renderShell(profile, current) {
