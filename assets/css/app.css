@@ -1442,6 +1442,9 @@ a { color: var(--green-dark); }
 .hl-thanks { background: linear-gradient(125deg, #052e2b 0%, #065f46 45%, #0d9488 100%); }
 .hl-story  { background: linear-gradient(125deg, #0b1222 0%, #0c3a5c 55%, #0369a1 100%); }
 .hl-read   { background: linear-gradient(125deg, #0b1222 0%, #123f3c 50%, #047857 100%); }
+.hl-days   { background: linear-gradient(125deg, #0b1222 0%, #064e3b 50%, #0e7490 100%); }
+.hl.single .hl-nav { display: none; }
+.hl.single .hl-slide { padding-bottom: 1.8rem; }
 
 .hl-body { min-width: 0; }
 .hl-kicker {

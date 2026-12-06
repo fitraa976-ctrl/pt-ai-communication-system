@@ -119,11 +119,11 @@
       const story = (hzStory.data || [])[0];
       const readTotals = activeAnn.reduce((t, a) => { const x = doneOf(a); if (x.total) { t.done += x.done; t.total += x.total; t.count++; } return t; }, { done: 0, total: 0, count: 0 });
       const hlBox = document.getElementById("highlights");
-      hlBox.innerHTML = K3.highlightsHTML({
-        reports: hzRecent.data || [],
-        story: story ? { title: story.title, action: story.corrective_action, area: story.areas?.name, created_at: story.created_at, closed_at: story.closed_at } : null,
-        read: readTotals,
-      });
+      hlBox.innerHTML = K3.carouselHTML([
+        K3.HL.thanks(K3.thanksFromReports(hzRecent.data || [])),
+        K3.HL.story(story ? { title: story.title, action: story.corrective_action, area: story.areas?.name, created_at: story.created_at, closed_at: story.closed_at } : null),
+        K3.HL.read(readTotals),
+      ]);
       K3.initCarousel(hlBox.querySelector(".hl"));
 
       document.getElementById("stats").innerHTML = `

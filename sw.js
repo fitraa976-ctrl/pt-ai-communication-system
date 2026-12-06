@@ -10,7 +10,7 @@
 //
 // Setiap rilis: naikkan VERSION supaya semua HP mengambil file terbaru.
 // =====================================================
-const VERSION = "ptai-v7.1.0";
+const VERSION = "ptai-v7.2.0";
 
 const PRECACHE = [
   "./",
