@@ -205,7 +205,7 @@
         const c = CFG[tab];
         $("dlg-title").textContent = x ? `Ubah ${c.noun}` : `Tambah ${c.noun}`;
         const tplHtml = tab === "alerts" && !x
-          ? `<div class="field"><label for="f-tpl">Mulai dari template</label><select id="f-tpl"><option value="">Tulis sendiri</option>${ALERT_TPL.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join("")}</select><div class="hint">Ganti isian dalam [KURUNG SIKU], lalu pilih area dan waktu berakhir.</div></div>`
+          ? `<div class="field"><label for="f-tpl">Mulai dari template</label><select id="f-tpl"><option value="">Tulis sendiri</option>${ALERT_TPL.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join("")}</select><div class="hint">Ganti setiap isian [HURUF BESAR] seluruhnya, termasuk kurung sikunya, lalu pilih area dan waktu berakhir.</div></div>`
           : "";
         $("dlg-body").innerHTML = `<div id="msg" class="notice error hidden"></div>` + tplHtml + c.fields.map((f) => {
           const v = x ? x[f.key] : (typeof f.def === "function" ? f.def() : f.def);
@@ -236,8 +236,17 @@
           else if (f.type === "datetime") v = el.value ? new Date(el.value).toISOString() : null;
           else if (f.type === "select") v = el.value === "" ? null : (/^\d+$/.test(el.value) && f.key.endsWith("_id") ? Number(el.value) : el.value);
           else v = el.value.trim() || null;
-          if (tab === "alerts" && typeof v === "string" && /\[[A-Z0-9 /]+\]/.test(v)) {
-            $("msg").textContent = "Ganti isian dalam [KURUNG SIKU] dari template dengan informasi sebenarnya."; return $("msg").classList.remove("hidden");
+          if (tab === "alerts" && typeof v === "string") {
+            // [Produksi] -> Produksi; isian huruf besar seperti [AREA] wajib diganti.
+            v = v.replace(/\[([^\[\]\n]{1,80})\]/g, (m, inner) => /^[A-Z0-9 ,/.]+$/.test(inner) ? m : inner.trim());
+            if (el.value.trim() !== v) el.value = v;
+            const ph = [...new Set(v.match(/\[[A-Z0-9 ,/.]+\]/g) || [])];
+            if (ph.length) {
+              $("msg").textContent = `Isian template di ${f.label} belum diganti: ${ph.join(", ")}. Ganti seluruhnya, termasuk kurung sikunya.`;
+              $("msg").classList.remove("hidden");
+              const i = el.value.indexOf(ph[0]); el.focus(); el.setSelectionRange(i, i + ph[0].length);
+              return;
+            }
           }
           if (f.req && (v === null || v === "" || (Array.isArray(v) && !v.length))) {
             $("msg").textContent = `${f.label} wajib diisi.`; return $("msg").classList.remove("hidden");

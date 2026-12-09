@@ -37,7 +37,7 @@
         <div class="field" id="tpl-field">
           <label for="tpl">Mulai dari template</label>
           <select id="tpl"><option value="">Tulis sendiri dari awal</option></select>
-          <div class="hint">Template mengisi judul, kategori, prioritas, isi, dan jenis konfirmasi. Ganti semua isian dalam [KURUNG SIKU] sebelum terbit.</div>
+          <div class="hint">Template mengisi judul, kategori, prioritas, isi, dan jenis konfirmasi. Ganti setiap isian [HURUF BESAR] seluruhnya, termasuk kurung sikunya. Contoh: [AREA] menjadi Stasiun Pengumpul SP-2.</div>
         </div>
         <div class="field">
           <label for="title">Judul</label>
@@ -335,7 +335,8 @@
         $("phrase").value = t.phrase || "";
         syncPriority();
         ["title", "body"].forEach((k) => $(k).dispatchEvent(new Event("input", { bubbles: true })));
-        toast("Template dipakai. Ganti isian dalam [KURUNG SIKU].");
+        toast("Template dipakai. Ganti setiap isian [HURUF BESAR] di judul dan isi.");
+        Ann.focusPlaceholder($("title")) || Ann.focusPlaceholder($("body"));
         $("title").focus();
       });
       $("phrase-insert").addEventListener("click", () => {
@@ -396,6 +397,8 @@
       }
 
       function collect() {
+        // [Produksi] -> Produksi: kurung siku yang tertinggal di isian yang sudah diganti dibuang.
+        for (const k of ["title", "body"]) { const v = Ann.stripFilledBrackets($(k).value); if (v !== $(k).value) $(k).value = v; }
         const sel = selection();
         return {
           row: {
@@ -419,7 +422,9 @@
           if (!row.category_id) errs.push("Pilih kategori.");
           if (row.body.length < 10) errs.push("Isi pengumuman terlalu pendek.");
           if (row.confirm_type === "phrase" && phrase.length < 2) errs.push("Isi frasa konfirmasi (minimal 2 karakter).");
-          if (Ann.hasPlaceholder(row.title) || Ann.hasPlaceholder(row.body)) errs.push("Masih ada isian [KURUNG SIKU] dari template. Ganti dengan informasi sebenarnya.");
+          const phT = Ann.placeholdersIn(row.title), phB = Ann.placeholdersIn(row.body);
+          if (phT.length) errs.push(`Isian template di Judul belum diganti: ${phT.join(", ")}.`);
+          if (phB.length) errs.push(`Isian template di Isi pengumuman belum diganti: ${phB.join(", ")}. Ganti seluruhnya, termasuk kurung sikunya.`);
           if (!published && phraseHighOnly && row.confirm_type === "phrase" && row.priority !== "HIGH") errs.push("Frasa konfirmasi hanya untuk prioritas Tinggi. Pilih Cukup dibuka, atau ubah prioritas.");
           if (!published && Ann.resolveRecipients(employees, sel).length === 0) errs.push("Belum ada penerima. Pilih semua karyawan atau minimal satu kelompok/orang.");
           if (row.expires_at && new Date(row.expires_at) <= new Date()) errs.push("Tanggal berlaku sampai sudah lewat.");
@@ -430,7 +435,11 @@
       async function save({ forPublish = false } = {}) {
         const data = collect();
         const errs = validate(data, forPublish);
-        if (errs.length) { showMsg(`<strong>Periksa lagi:</strong><ul class="msg-list">${errs.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`); return null; }
+        if (errs.length) {
+          showMsg(`<strong>Periksa lagi:</strong><ul class="msg-list">${errs.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>`);
+          if (forPublish) setTimeout(() => Ann.focusPlaceholder($("title")) || Ann.focusPlaceholder($("body")), 400);
+          return null;
+        }
         $("form-msg").className = "notice hidden";
 
         const { row, sel, phrase } = data;
@@ -539,7 +548,11 @@
         if (b.id === "act-publish" || b.id === "act-republish") {
           const data = collect();
           const errs = validate(data, true);
-          if (errs.length) return showMsg(`<strong>Belum bisa diterbitkan:</strong><ul class="msg-list">${errs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
+          if (errs.length) {
+            showMsg(`<strong>Belum bisa diterbitkan:</strong><ul class="msg-list">${errs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
+            setTimeout(() => Ann.focusPlaceholder($("title")) || Ann.focusPlaceholder($("body")), 400);
+            return;
+          }
           const recipients = published ? ann._recipients : Ann.resolveRecipients(employees, data.sel).length;
           const confirmType = published ? ann.confirm_type : data.row.confirm_type;
           const phraseMissing = confirmType === "phrase" && !data.row.body.toLowerCase().includes(data.phrase.toLowerCase());

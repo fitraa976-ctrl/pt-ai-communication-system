@@ -110,7 +110,21 @@
       title: "Simulasi apel darurat: [SKENARIO] di [AREA]",
       body: "Ini simulasi apel darurat. Hentikan pekerjaan dengan aman, lalu menuju titik kumpul area Anda lewat jalur evakuasi.\n\nSetelah sampai di titik kumpul, tekan tombol Saya sudah di titik kumpul di bawah." },
   ];
-  const hasPlaceholder = (text) => /\[[A-Z0-9 ,/]+\]/.test(String(text || ""));
+  // Isian template = huruf besar dalam kurung siku, contoh [AREA], [TANGGAL SELESAI].
+  const PH_RE = /\[[A-Z0-9 ,/.]+\]/g;
+  const placeholdersIn = (text) => [...new Set(String(text || "").match(PH_RE) || [])];
+  const hasPlaceholder = (text) => placeholdersIn(text).length > 0;
+  // Isian yang sudah diganti tapi kurung sikunya tertinggal, contoh [Produksi] -> Produksi.
+  const stripFilledBrackets = (text) => String(text || "").replace(/\[([^\[\]\n]{1,80})\]/g, (m, inner) =>
+    /^[A-Z0-9 ,/.]+$/.test(inner) || !inner.trim() ? m : inner.trim());
+  // Pilih isian pertama di kotak teks supaya langsung bisa diketik ulang.
+  function focusPlaceholder(el) {
+    const m = PH_RE.exec(el.value); PH_RE.lastIndex = 0;
+    if (!m) return false;
+    el.focus();
+    el.setSelectionRange(m.index, m.index + m[0].length);
+    return true;
+  }
 
   // ---------- Simpanan inbox di HP (untuk dibaca tanpa sinyal) ----------
   const inboxKey = (uid) => `ptai-offline-inbox-${uid}`;
@@ -300,7 +314,7 @@
     attachmentLinks,
     saveInboxCache,
     TEMPLATES,
-    hasPlaceholder,
+    hasPlaceholder, placeholdersIn, stripFilledBrackets, focusPlaceholder,
     loadInboxCache,
     patchInboxCache,
     applyQueued,
