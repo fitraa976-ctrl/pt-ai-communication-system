@@ -356,7 +356,15 @@
     const done = (fail) => {
       if (finished || my !== session) return;
       finished = true; speaking = null; clearTimeout(guard);
-      if (fail) { try { synth.cancel(); } catch (e) {} window.App?.toast ? App.toast(SPEAK_HELP, "error") : alert(SPEAK_HELP); }
+      if (fail) {
+        try { synth.cancel(); } catch (e) {}
+        // Kode singkat untuk mencari penyebab: browser, jumlah suara (semua/Indonesia), jenis kegagalan.
+        const all = synth.getVoices();
+        const br = navigator.brave ? "Brave" : /SamsungBrowser/.test(navigator.userAgent) ? "Samsung" : /EdgA?\//.test(navigator.userAgent) ? "Edge" : /Chrome\//.test(navigator.userAgent) ? "Chrome" : /Safari\//.test(navigator.userAgent) ? "Safari" : "lain";
+        const mode = matchMedia("(display-mode: standalone)").matches ? "app" : "web";
+        const msg = `${SPEAK_HELP} (Kode: ${br}-${mode}, suara ${all.length}/${all.filter((v) => /^(id|in)([-_]|$)/i.test(v.lang || "")).length}, ${fail})`;
+        window.App?.toast ? App.toast(msg, "error", 15000) : alert(msg);
+      }
       onEnd && onEnd();
     };
     const voice = pickVoice();
