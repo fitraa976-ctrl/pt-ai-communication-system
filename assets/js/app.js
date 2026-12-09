@@ -180,22 +180,22 @@
 
   const NAV = {
     admin: [
-      { href: "admin/index.html", label: "Kelola Akun" },
-      { href: "hse/pengumuman.html", label: "Pengumuman" },
-      { href: "hse/bahaya.html", label: "Laporan Bahaya" },
-      { href: "hse/laporan.html", label: "Laporan" },
-      { href: "hse/karyawan.html", label: "Data Karyawan" },
-      { href: "admin/audit.html", label: "Audit Log" },
+      { href: "admin/index.html", label: "Kelola Akun", icon: "key" },
+      { href: "hse/pengumuman.html", label: "Pengumuman", icon: "megaphone" },
+      { href: "hse/bahaya.html", label: "Laporan Bahaya", icon: "alert" },
+      { href: "hse/laporan.html", label: "Laporan", icon: "chart" },
+      { href: "hse/karyawan.html", label: "Data Karyawan", icon: "users" },
+      { href: "admin/audit.html", label: "Audit Log", icon: "list" },
     ],
     hse: [
-      { href: "hse/index.html", label: "Dashboard" },
-      { href: "hse/pengumuman.html", label: "Pengumuman" },
-      { href: "hse/bahaya.html", label: "Laporan Bahaya", hazardBadge: true },
-      { href: "hse/p5m.html", label: "P5M" },
-      { href: "hse/konten.html", label: "Konten K3" },
-      { href: "hse/laporan.html", label: "Laporan" },
-      { href: "hse/karyawan.html", label: "Data Karyawan" },
-      { href: "hse/master.html", label: "Master Data" },
+      { href: "hse/index.html", label: "Dashboard", icon: "grid" },
+      { href: "hse/pengumuman.html", label: "Pengumuman", icon: "megaphone" },
+      { href: "hse/bahaya.html", label: "Laporan Bahaya", hazardBadge: true, icon: "alert" },
+      { href: "hse/p5m.html", label: "P5M", icon: "book" },
+      { href: "hse/konten.html", label: "Konten K3", icon: "layers" },
+      { href: "hse/laporan.html", label: "Laporan", icon: "chart" },
+      { href: "hse/karyawan.html", label: "Data Karyawan", icon: "users" },
+      { href: "hse/master.html", label: "Master Data", icon: "database" },
     ],
     employee: [
       { href: "pekerja/beranda.html", label: "Beranda", icon: "home", bottom: true },
@@ -203,8 +203,8 @@
       { href: "pekerja/lapor.html", label: "Lapor Bahaya", short: "Lapor", icon: "alert", bottom: true },
       { href: "pekerja/p5m.html", label: "P5M", icon: "book", bottom: true },
       { href: "pekerja/darurat.html", label: "Darurat", icon: "sos", bottom: true },
-      { href: "pekerja/riwayat.html", label: "Riwayat" },
-      { href: "pekerja/profil.html", label: "Profil" },
+      { href: "pekerja/riwayat.html", label: "Riwayat", icon: "clock" },
+      { href: "pekerja/profil.html", label: "Profil", icon: "user" },
     ],
   };
 
@@ -214,6 +214,22 @@
     alert: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".6"/>',
     book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M8 7h7M8 11h7"/>',
     sos: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><circle cx="12" cy="16.5" r=".6"/>',
+    grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+    megaphone: '<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1Z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+    layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+    database: '<ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v13c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14.5 8.5l2 2"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8"/><circle cx="4.5" cy="12" r=".8"/><circle cx="4.5" cy="18" r=".8"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
+    logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>',
+    download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    collapse: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M9.5 4v16"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
   const icon = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ""}</svg>`;
 
@@ -221,31 +237,30 @@
 
   // Bangun kepala halaman (logo, menu, akun)
   function renderShell(profile, current) {
-    const links = (NAV[profile.role] || [])
-      .map(
-        (n) =>
-          `<a href="${root()}${n.href}"${n.href === current ? ' aria-current="page"' : ""}>${esc(n.label)}${n.badge ? ' <span class="nav-badge hidden" data-inbox-badge></span>' : ""}${n.hazardBadge ? ' <span class="nav-badge urgent hidden" data-hazard-badge></span>' : ""}</a>`
-      )
-      .join("");
+    const items = NAV[profile.role] || [];
+    const firstName = profile.full_name.split(" ")[0];
+    const roleLabel = ROLE_LABEL[profile.role];
 
+    // ---------- Bar atas (HP dan tablet): tombol menu, logo, menu akun ----------
     const header = document.createElement("header");
     header.innerHTML = `
       <div class="hazard"></div>
       <div class="topbar">
         <div class="topbar-inner">
+          <button class="menu-btn" type="button" aria-label="Buka menu" aria-controls="side-nav" aria-expanded="false">${icon("menu")}</button>
           <a class="brand" href="${root()}${HOME[profile.role]}">
             <span class="brand-mark">${LOGO}</span>
             <span class="brand-name">PT AI Energi Nusantara<span>Portal K3</span></span>
           </a>
           <div class="user-menu">
             <button class="user-btn" type="button" aria-haspopup="true" aria-expanded="false">
-              <span>${esc(profile.full_name.split(" ")[0])}</span>
-              ${profile.full_name.split(" ")[0] === ROLE_LABEL[profile.role] ? "" : `<span class="role">${esc(ROLE_LABEL[profile.role])}</span>`}
+              <span>${esc(firstName)}</span>
+              ${firstName === roleLabel ? "" : `<span class="role">${esc(roleLabel)}</span>`}
             </button>
             <div class="user-drop hidden" role="menu">
               <div class="who">
                 <strong>${esc(profile.full_name)}</strong><br>
-                <span class="muted small">NIK ${esc(profile.nik)}, ${esc(ROLE_LABEL[profile.role])}</span>
+                <span class="muted small">NIK ${esc(profile.nik)}, ${esc(roleLabel)}</span>
               </div>
               <button role="menuitem" type="button" class="hidden" data-install>Pasang aplikasi di HP</button>
               <a role="menuitem" href="${root()}ganti-password.html">Ganti password</a>
@@ -253,9 +268,92 @@
             </div>
           </div>
         </div>
-      </div>
-      <nav class="nav" aria-label="Menu utama"><div class="nav-inner">${links}</div></nav>`;
+      </div>`;
     document.body.prepend(header);
+
+    // ---------- Sidebar: tetap di kiri pada layar lebar, laci geser di HP ----------
+    const side = document.createElement("aside");
+    side.className = "side";
+    side.id = "side-nav";
+    side.setAttribute("aria-label", "Menu");
+    side.innerHTML = `
+      <div class="side-top">
+        <a class="brand side-brand" href="${root()}${HOME[profile.role]}">
+          <span class="brand-mark">${LOGO}</span>
+          <span class="brand-name">PT AI Energi Nusantara<span>Portal K3</span></span>
+        </a>
+        <button class="side-icon-btn side-collapse" type="button" aria-label="Ciutkan menu" title="Ciutkan menu">${icon("collapse")}</button>
+        <button class="side-icon-btn side-close" type="button" aria-label="Tutup menu">${icon("close")}</button>
+      </div>
+      <nav class="side-nav" aria-label="Menu utama">
+        ${items.map((n) => `<a href="${root()}${n.href}"${n.href === current ? ' aria-current="page"' : ""} class="${n.icon === "sos" ? "is-sos" : ""}" title="${esc(n.label)}">
+          <span class="side-ic">${icon(n.icon)}</span><span class="lbl">${esc(n.label)}</span>${n.badge ? '<span class="nav-badge hidden" data-inbox-badge></span>' : ""}${n.hazardBadge ? '<span class="nav-badge urgent hidden" data-hazard-badge></span>' : ""}</a>`).join("")}
+      </nav>
+      <div class="side-foot">
+        <div class="side-user" title="${esc(profile.full_name)}">
+          <span class="avatar" aria-hidden="true">${esc(firstName.charAt(0).toUpperCase())}</span>
+          <span class="who"><b>${esc(profile.full_name)}</b><small>${esc(roleLabel)}, NIK ${esc(profile.nik)}</small></span>
+        </div>
+        <button class="side-act hidden" type="button" data-install title="Pasang aplikasi di HP"><span class="side-ic">${icon("download")}</span><span class="lbl">Pasang aplikasi di HP</span></button>
+        <a class="side-act" href="${root()}ganti-password.html" title="Ganti password"><span class="side-ic">${icon("lock")}</span><span class="lbl">Ganti password</span></a>
+        <button class="side-act" type="button" data-logout title="Keluar"><span class="side-ic">${icon("logout")}</span><span class="lbl">Keluar</span></button>
+      </div>`;
+    const scrim = document.createElement("div");
+    scrim.className = "side-scrim";
+    document.body.prepend(scrim);
+    document.body.prepend(side);
+    document.body.classList.add("has-side");
+
+    // Layar lebar: sidebar bisa diciutkan jadi ikon saja (diingat di perangkat ini)
+    const MINI_KEY = "ptai-side-mini";
+    const setMini = (on) => {
+      document.body.classList.toggle("side-mini", on);
+      const b = side.querySelector(".side-collapse");
+      b.setAttribute("aria-label", on ? "Lebarkan menu" : "Ciutkan menu");
+      b.title = on ? "Lebarkan menu" : "Ciutkan menu";
+      try { on ? localStorage.setItem(MINI_KEY, "1") : localStorage.removeItem(MINI_KEY); } catch (_) {}
+    };
+    try { if (localStorage.getItem(MINI_KEY)) setMini(true); } catch (_) {}
+    side.querySelector(".side-collapse").addEventListener("click", () => setMini(!document.body.classList.contains("side-mini")));
+
+    // HP: laci dibuka dari tombol menu, ditutup dengan ketuk di luar, tombol X, Esc, atau geser ke kiri
+    const menuBtn = header.querySelector(".menu-btn");
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const syncInert = () => { side.inert = !wide.matches && !document.body.classList.contains("side-open"); };
+    wide.addEventListener?.("change", () => { if (wide.matches) document.body.classList.remove("side-open"); syncInert(); });
+    syncInert();
+    const openSide = () => {
+      document.body.classList.add("side-open");
+      syncInert();
+      menuBtn.setAttribute("aria-expanded", "true");
+      (side.querySelector('[aria-current="page"]') || side.querySelector(".side-nav a"))?.focus({ preventScroll: true });
+    };
+    const closeSide = () => {
+      if (!document.body.classList.contains("side-open")) return;
+      document.body.classList.remove("side-open");
+      syncInert();
+      side.style.transform = "";
+      menuBtn.setAttribute("aria-expanded", "false");
+      menuBtn.focus({ preventScroll: true });
+    };
+    menuBtn.addEventListener("click", openSide);
+    scrim.addEventListener("click", closeSide);
+    side.querySelector(".side-close").addEventListener("click", closeSide);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSide(); });
+    let sx = null, sy = null, dx = 0;
+    side.addEventListener("touchstart", (e) => { if (!document.body.classList.contains("side-open")) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = 0; side.style.transition = "none"; }, { passive: true });
+    side.addEventListener("touchmove", (e) => {
+      if (sx === null) return;
+      dx = e.touches[0].clientX - sx;
+      if (Math.abs(e.touches[0].clientY - sy) > Math.abs(dx)) return;
+      if (dx < 0) side.style.transform = `translateX(${dx}px)`;
+    }, { passive: true });
+    side.addEventListener("touchend", () => {
+      if (sx === null) return;
+      side.style.transition = "";
+      sx = null;
+      if (dx < -70) closeSide(); else side.style.transform = "";
+    });
 
     const btn = header.querySelector(".user-btn");
     const drop = header.querySelector(".user-drop");
@@ -268,9 +366,9 @@
       drop.classList.add("hidden");
       btn.setAttribute("aria-expanded", "false");
     });
-    header.querySelector("[data-logout]").addEventListener("click", () => signOut("keluar"));
+    document.querySelectorAll("[data-logout]").forEach((b) => b.addEventListener("click", () => signOut("keluar")));
     // Menu bawah di HP (portal pekerja)
-    const bottom = (NAV[profile.role] || []).filter((n) => n.bottom);
+    const bottom = items.filter((n) => n.bottom);
     if (bottom.length) {
       const bar = document.createElement("nav");
       bar.className = "bottom-nav";
@@ -281,7 +379,7 @@
       document.body.appendChild(bar);
       document.body.classList.add("has-bottom-nav");
     }
-    header.querySelectorAll("[data-install]").forEach((b) => b.addEventListener("click", promptInstall));
+    document.querySelectorAll("[data-install]").forEach((b) => b.addEventListener("click", promptInstall));
     updateInstallUI();
     outboxUser = profile.id;
     if (profile.offline) return; // badge butuh internet; halaman menampilkan pesan offline sendiri

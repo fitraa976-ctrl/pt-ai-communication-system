@@ -83,4 +83,7 @@ Naikkan `VERSION` di `sw.js` (misalnya `ptai-v7.0.1`) supaya HP yang sudah memas
   - Cetak QR per area (Konten K3 → Titik kumpul → Cetak QR lokasi): QR Lapor Bahaya mengisi area dan titik lokasi otomatis; QR titik kumpul mencatat hadir apel darurat sekali pindai (juga tanpa sinyal)
   - Tombol "Dengarkan pengumuman" di halaman baca pengumuman
   - Impor Excel karyawan: kolom Perusahaan untuk pekerja kontraktor
+- [x] Tahap 11: Sidebar dan Beranda dua kolom
+  - Menu pindah ke sidebar kiri di semua halaman; di laptop bisa diciutkan jadi ikon, di HP dan tablet jadi laci geser (tombol ☰)
+  - Beranda pekerja di layar lebar: kolom kanan berisi Sorotan K3, Lapor bahaya, Telepon darurat, dan laporan bahaya Anda
 - [ ] Berikutnya: multi-perusahaan dan modul berlangganan
