@@ -280,7 +280,7 @@
       }
 
       async function showAssembly() {
-        $("pane").innerHTML = `<div class="panel flush-mobile"><p class="muted">Titik kumpul tampil di halaman Darurat sesuai area kerja masing-masing pekerja.</p>
+        $("pane").innerHTML = `<div class="panel flush-mobile"><div class="page-head" style="margin-bottom:.5rem"><p class="muted" style="margin:0">Titik kumpul tampil di halaman Darurat sesuai area kerja masing-masing pekerja.</p><a class="btn small" href="qr.html">Cetak QR lokasi</a></div>
           <div class="table-wrap"><table class="data"><thead><tr><th>Area</th><th>Titik kumpul</th><th></th></tr></thead><tbody>
           ${areas.map((a) => `<tr><td data-label="Area"><strong>${esc(a.name)}</strong></td>
             <td data-label="Titik kumpul"><input type="text" id="ap-${a.id}" value="${esc(a.assembly_point || "")}" placeholder="Contoh: Titik Kumpul A, lapangan parkir utara"></td>

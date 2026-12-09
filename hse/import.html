@@ -94,6 +94,7 @@
         ["department", "Department", true],
         ["area", "Area Kerja", true],
         ["shift", "Shift", false],
+        ["company", "Perusahaan", false],
         ["join_date", "Tanggal Mulai Bekerja", false],
         ["phone", "No HP", false],
         ["email", "Email", false],
@@ -108,6 +109,7 @@
         department: "department", departemen: "department", dept: "department",
         area: "area", areakerja: "area", lokasi: "area",
         shift: "shift",
+        perusahaan: "company", kontraktor: "company", perusahaankontraktor: "company", company: "company",
         tanggalmulaibekerja: "join_date", tanggalmasuk: "join_date", tglmasuk: "join_date", joindate: "join_date",
         nohp: "phone", hp: "phone", telepon: "phone", nomorhp: "phone",
         email: "email",
@@ -115,19 +117,21 @@
         catatan: "notes", keterangan: "notes",
       };
 
+      const OWN = "PT AI Energi Nusantara";
       let master = null;
       let result = null; // hasil pemeriksaan
 
       async function loadMaster() {
-        const [d, a, s, e] = await Promise.all([
+        const [d, a, s, e, c] = await Promise.all([
           sb.from("departments").select("id, name, is_active").order("name"),
           sb.from("areas").select("id, name, is_active").order("name"),
           sb.from("shifts").select("id, name, is_active").order("name"),
           sb.from("employees").select("nik"),
+          sb.from("contractors").select("id, name, is_active").order("name"),
         ]);
-        if (d.error || a.error || s.error || e.error) throw new Error("Data master gagal dimuat.");
+        if (d.error || a.error || s.error || e.error || c.error) throw new Error("Data master gagal dimuat.");
         master = {
-          depts: d.data, areas: a.data, shifts: s.data,
+          depts: d.data, areas: a.data, shifts: s.data, contractors: c.data,
           existing: new Set(e.data.map((x) => x.nik.toLowerCase())),
         };
       }
@@ -162,6 +166,7 @@
             Department: master.depts.filter((x) => x.is_active).map((x) => x.name),
             "Area Kerja": master.areas.filter((x) => x.is_active).map((x) => x.name),
             Shift: master.shifts.filter((x) => x.is_active).map((x) => x.name),
+            Perusahaan: [OWN, ...master.contractors.filter((x) => x.is_active).map((x) => x.name)],
           };
           Object.entries(lists).forEach(([title, values], i) => {
             const col = opt.getColumn(i + 1);
@@ -178,6 +183,7 @@
           addList("D", range("A", lists.Department.length), true);
           addList("E", range("B", lists["Area Kerja"].length), true);
           addList("F", range("C", lists.Shift.length), false);
+          addList("G", range("D", lists.Perusahaan.length), false);
 
           const help = wb.addWorksheet("Petunjuk");
           help.getColumn(1).width = 110;
@@ -187,7 +193,8 @@
             "1. Isi data mulai baris ke-2 di sheet \"Data Karyawan\". Satu baris = satu karyawan.",
             "2. Kolom wajib: NIK, Nama Lengkap, Jabatan, Department, Area Kerja.",
             "3. NIK juga dipakai untuk login: 3–30 karakter, hanya huruf, angka, titik, strip, atau garis bawah.",
-            "4. Department, Area Kerja, dan Shift dipilih dari daftar (sheet \"Pilihan\").",
+            "4. Department, Area Kerja, Shift, dan Perusahaan dipilih dari daftar (sheet \"Pilihan\").",
+            "   Perusahaan dikosongkan atau diisi PT AI Energi Nusantara untuk karyawan sendiri; untuk pekerja kontraktor pilih nama kontraktornya (harus sudah ada di Master Data).",
             "5. Tanggal Mulai Bekerja ditulis dengan format tahun-bulan-tanggal, contoh 2024-07-15.",
             "6. NIK yang sudah terdaftar akan dilewati, tidak menimpa data lama.",
             "7. Foto (opsional): kumpulkan di satu file ZIP, nama file = NIK, contoh 100011.jpg.",
@@ -390,6 +397,10 @@
             const shift = r.shift ? findActive(master.shifts, r.shift) : null;
             if (r.shift && !shift) msgs.push(`Shift "${r.shift}" tidak ada di master data.`);
             else if (shift && !shift.is_active) msgs.push(`Shift "${r.shift}" sedang nonaktif.`);
+            const own = !r.company || /^(pt\.?\s*)?ai energi nusantara\b/i.test(String(r.company).trim()) || /karyawan sendiri/i.test(String(r.company));
+            const con = own ? null : findActive(master.contractors, String(r.company).trim());
+            if (!own && !con) msgs.push(`Perusahaan "${r.company}" tidak ada di daftar kontraktor (Master Data).`);
+            else if (con && !con.is_active) msgs.push(`Kontraktor "${r.company}" sedang nonaktif.`);
             const jd = toISODate(r.join_date);
             if (jd.error) msgs.push("Tanggal Mulai Bekerja tidak dikenali. Gunakan format 2024-07-15.");
             if (r.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) msgs.push("Format email tidak valid.");
@@ -398,7 +409,7 @@
             if (msgs.length && status === "READY") { status = "ERROR"; seen.delete(key); }
             r._clean = {
               nik, full_name: r.full_name, position: r.position,
-              department_id: dept?.id || null, area_id: area?.id || null, shift_id: shift?.id || null,
+              department_id: dept?.id || null, area_id: area?.id || null, shift_id: shift?.id || null, contractor_id: con?.id || null,
               join_date: jd.value || null, phone: r.phone || null, email: r.email || null,
               certificate: r.certificate || null, notes: r.notes || null,
             };

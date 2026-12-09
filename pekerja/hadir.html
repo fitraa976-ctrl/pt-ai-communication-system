@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lapor Hadir Apel — PT AI Energi Nusantara</title>
+  <meta name="theme-color" content="#0f172a">
+  <!-- pwa+keamanan -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Portal K3">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- /pwa+keamanan -->
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main style="max-width:560px">
+    <section class="muster-scan" id="box" aria-live="polite"><div class="loading">Mencatat kehadiran…</div></section>
+    <p style="margin-top:1rem"><a class="btn secondary" href="beranda.html">Ke Beranda</a> <a class="btn secondary" href="darurat.html">Info darurat</a></p>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime } = App;
+      const me = await App.guard({ roles: ["employee"], offline: true });
+      if (!me) return;
+      App.renderShell(me, "pekerja/index.html");
+      const box = document.getElementById("box");
+      const areaId = Number(new URLSearchParams(location.search).get("area")) || null;
+      const CHECK = `<svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#059669"/><path d="m7 12.5 3.2 3.2L17.5 8.5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      const CLOCK = `<svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d97706"/><path d="M12 6.5v6.2l3.6 2.1" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      const show = (icon, title, text, tone = "") => { box.className = `muster-scan ${tone}`; box.innerHTML = `${icon}<h1>${title}</h1><p>${text}</p>`; };
+
+      // Apel darurat yang sedang berjalan untuk pekerja ini
+      let offline = me.offline || !navigator.onLine;
+      let rows = null;
+      if (!offline) {
+        const { data, error } = await sb.from("announcement_recipients")
+          .select("announcement_id, delivered_at, opened_at, confirmed_at, announcements(id, title, body, priority, confirm_type, status, expires_at, published_at, version, categories(name))");
+        if (error && App.isNetworkError(error)) offline = true;
+        else if (error) return show(CLOCK, "Gagal memuat data", esc(error.message), "warn");
+        else { rows = data || []; Ann.saveInboxCache(me.id, rows); }
+      }
+      if (offline) rows = await Ann.applyQueued(me.id, Ann.loadInboxCache(me.id)?.rows || []);
+      const musters = (rows || []).filter((r) => r.announcements?.confirm_type === "muster" && r.announcements.status === "published" && !Ann.isExpired(r.announcements))
+        .sort((a, b) => new Date(b.announcements.published_at) - new Date(a.announcements.published_at));
+      const m = musters.find((r) => !r.confirmed_at && !r._queued) || musters[0];
+      if (!m) {
+        return show(CLOCK, "Tidak ada apel darurat yang sedang berjalan", offline
+          ? "Tidak ada sinyal, dan HP ini belum menerima pemberitahuan apel darurat. Lapor langsung ke koordinator titik kumpul."
+          : "Bila sedang ada keadaan darurat, tetap di titik kumpul dan lapor langsung ke koordinator.", "warn");
+      }
+      const a = m.announcements;
+      if (m.confirmed_at) return show(CHECK, "Kehadiran sudah tercatat", `${esc(a.title)}<br>Tercatat ${fmtDateTime(m.confirmed_at)}. Tetap di titik kumpul sampai ada arahan.`, "ok");
+      if (m._queued) return show(CLOCK, "Kehadiran tersimpan di HP", `${esc(a.title)}<br>Terkirim otomatis begitu ada sinyal. Lapor juga langsung ke koordinator titik kumpul.`, "warn");
+
+      const queue = async () => {
+        await App.outbox.add({ kind: "ann-confirm", owner: me.id, payload: { id: a.id, phrase: null, area: areaId } });
+        show(CLOCK, "Kehadiran tersimpan di HP", `${esc(a.title)}<br>Tidak ada sinyal. Terkirim otomatis begitu ada sinyal. Lapor juga langsung ke koordinator titik kumpul.`, "warn");
+      };
+      if (offline) return queue();
+      const { data, error } = await sb.rpc("confirm_announcement", { p_id: a.id, p_phrase: null });
+      if (error && App.isNetworkError(error)) return queue();
+      if (error || !data?.ok) return show(CLOCK, "Kehadiran belum tercatat", esc(error?.message || "Coba pindai lagi, atau buka pengumuman apel di Inbox."), "warn");
+      Ann.patchInboxCache(me.id, a.id, { confirmed_at: data.confirmed_at, opened_at: data.confirmed_at });
+      App.refreshInboxBadge();
+      show(CHECK, "Kehadiran Anda tercatat", `${esc(a.title)}<br>${fmtDateTime(data.confirmed_at)}. Tetap di titik kumpul sampai ada arahan dari koordinator.`, "ok");
+    })();
+  </script>
+</body>
+</html>

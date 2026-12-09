@@ -79,4 +79,8 @@ Naikkan `VERSION` di `sw.js` (misalnya `ptai-v7.0.1`) supaya HP yang sudah memas
   - Pengaturan perusahaan: check-in bisa dimatikan; frasa konfirmasi hanya untuk prioritas Tinggi
   - Template pengumuman dan peringatan bertema migas
   - Laporan bulanan K3 satu klik (cetak/PDF dan Excel)
+- [x] Tahap 10: QR lokasi, suara pengumuman, impor kontraktor
+  - Cetak QR per area (Konten K3 → Titik kumpul → Cetak QR lokasi): QR Lapor Bahaya mengisi area dan titik lokasi otomatis; QR titik kumpul mencatat hadir apel darurat sekali pindai (juga tanpa sinyal)
+  - Tombol "Dengarkan pengumuman" di halaman baca pengumuman
+  - Impor Excel karyawan: kolom Perusahaan untuk pekerja kontraktor
 - [ ] Berikutnya: multi-perusahaan dan modul berlangganan

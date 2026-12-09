@@ -1673,3 +1673,33 @@ a { color: var(--green-dark); }
   .report .stat { box-shadow: none !important; border: 1px solid #d5dad6; }
   .table-wrap { overflow: visible !important; }
 }
+
+/* =====================================================
+   QR code lokasi (HSE) dan lapor hadir apel dari QR (pekerja)
+   ===================================================== */
+.qr-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.75rem; }
+.qr-area { border: 1px solid var(--line); border-radius: 12px; padding: 0.7rem 0.8rem; display: grid; gap: 0.5rem; }
+.qr-area textarea { width: 100%; font: inherit; font-size: 0.9rem; }
+.qr-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
+.qr-card {
+  background: #fff; border: 2px solid #059669; border-radius: 16px; padding: 1rem 1.1rem; text-align: center;
+  display: grid; gap: 0.35rem; break-inside: avoid; page-break-inside: avoid;
+}
+.qr-card.muster { border-color: #dc2626; }
+.qr-org { margin: 0; font-size: 0.8rem; font-weight: 700; color: #047857; }
+.qr-card.muster .qr-org { color: #b91c1c; }
+.qr-card h2 { margin: 0; font-size: 1.3rem; letter-spacing: -0.02em; }
+.qr-code svg { width: 220px; height: 220px; margin: 0.2rem auto; display: block; }
+.qr-place { margin: 0; font-size: 1rem; }
+.qr-how { margin: 0; font-size: 0.85rem; color: #334155; }
+.qr-url { margin: 0.2rem 0 0; font-size: 0.68rem; color: #94a3b8; word-break: break-all; }
+@media print {
+  .qr-sheet { grid-template-columns: 1fr 1fr; gap: 8mm; }
+  .qr-card { border-width: 2px; }
+  @page { size: A4; margin: 10mm; }
+}
+.muster-scan { text-align: center; padding: 2rem 1.2rem; border-radius: 18px; background: #fff; border: 2px solid var(--line); display: grid; justify-items: center; gap: 0.4rem; }
+.muster-scan.ok { border-color: #10b981; background: #ecfdf5; }
+.muster-scan.warn { border-color: #fcd34d; background: #fffbeb; }
+.muster-scan h1 { margin: 0.4rem 0 0; font-size: 1.5rem; }
+.muster-scan p { margin: 0; color: #334155; }

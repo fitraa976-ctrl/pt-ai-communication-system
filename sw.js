@@ -10,7 +10,7 @@
 //
 // Setiap rilis: naikkan VERSION supaya semua HP mengambil file terbaru.
 // =====================================================
-const VERSION = "ptai-v8.1.1";
+const VERSION = "ptai-v8.2.0";
 
 const PRECACHE = [
   "./",
@@ -38,6 +38,7 @@ const PRECACHE = [
   "pekerja/index.html",
   "pekerja/baca.html",
   "pekerja/p5m.html",
+  "pekerja/hadir.html",
 ];
 
 const SCOPE = new URL("./", self.location).pathname;

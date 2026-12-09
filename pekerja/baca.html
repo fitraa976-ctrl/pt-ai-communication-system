@@ -26,6 +26,7 @@
   <script src="../assets/js/config.js"></script>
   <script src="../assets/js/app.js"></script>
   <script src="../assets/js/pengumuman.js"></script>
+  <script src="../assets/js/k3.js"></script>
   <script>
     (async () => {
       const { sb, esc, fmtDateTime } = App;
@@ -81,6 +82,9 @@
         render();
       };
 
+      let speaking = false;
+      window.addEventListener("pagehide", () => K3.stopSpeaking());
+
       function confirmBox() {
         if (rec._queued && !rec.confirmed_at) {
           return `<div class="confirm-box queued"><div class="confirm-done"><svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d97706"/><path d="M12 6.5v6.2l3.6 2.1" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>${a.confirm_type === "muster" ? "Lapor hadir tersimpan di HP." : "Konfirmasi tersimpan di HP."}</strong><br><span class="small">${a.confirm_type === "phrase" ? "Frasa diperiksa dan dicatat begitu ada sinyal." : "Terkirim otomatis begitu ada sinyal."}${a.confirm_type === "muster" ? " Bila darurat sungguhan, lapor juga langsung ke koordinator titik kumpul." : ""}</span></div></div></div>`;
@@ -130,6 +134,7 @@
               <div class="actions">${Ann.priorityBadge(a.priority)} <span class="badge grey">${esc(a.categories?.name || "Pengumuman")}</span>${a.version > 1 ? ` <span class="badge yellow">Diperbarui</span>` : ""}</div>
               <h1 style="margin-top:.5rem">${esc(a.title)}</h1>
               <ul class="meta-list"><li>Diterbitkan ${fmtDateTime(a.published_at)}</li><li>${esc(Ann.expiryText(a))}</li></ul>
+              ${K3.canSpeak() ? `<button class="btn listen ${speaking ? "on" : ""}" type="button" id="listen" style="margin-top:.6rem">${speaking ? "Hentikan suara" : "Dengarkan pengumuman"}</button>` : ""}
             </div>
             ${a.version > 1 ? `<div class="notice warn" style="margin-top:1rem">Pengumuman ini diperbarui oleh tim HSE. Baca lagi sampai selesai, lalu konfirmasi ulang.</div>` : ""}
             <div class="ann-body" style="margin-top:1rem">${Ann.renderBody(a.body)}</div>
@@ -139,6 +144,13 @@
           ${confirmBox()}
           <p style="margin-top:1.25rem"><a class="btn secondary" href="index.html">Kembali ke inbox</a></p>`;
 
+        document.getElementById("listen")?.addEventListener("click", () => {
+          if (speaking) { K3.stopSpeaking(); speaking = false; return render(); }
+          const text = `${a.title}. ${String(a.body || "").replace(/\s+/g, " ")}`;
+          speaking = true;
+          if (!K3.speak(text, () => { speaking = false; render(); })) { speaking = false; App.toast("Perangkat ini tidak mendukung fitur suara.", "error"); }
+          render();
+        });
         const mbtn = document.getElementById("muster-btn");
         if (mbtn) mbtn.addEventListener("click", async () => {
           const msg = document.getElementById("confirm-msg");

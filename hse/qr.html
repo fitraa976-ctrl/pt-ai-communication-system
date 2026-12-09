@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>QR Lokasi — PT AI Energi Nusantara</title>
+  <meta name="theme-color" content="#0f172a">
+  <!-- pwa+keamanan -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Portal K3">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- /pwa+keamanan -->
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head no-print">
+      <div>
+        <h1>QR code lokasi</h1>
+        <p>Cetak dan tempel di lokasi. Pekerja memindai dengan kamera HP: halaman Lapor Bahaya terbuka dengan area dan lokasi sudah terisi, atau kehadiran apel darurat langsung tercatat di titik kumpul.</p>
+      </div>
+      <a class="btn secondary" href="konten.html#assembly">Kembali ke Konten K3</a>
+    </div>
+
+    <section class="panel no-print" style="margin-bottom:1rem">
+      <h2>1. Pilih area dan lokasi</h2>
+      <p class="muted small">Setiap area otomatis mendapat satu QR Lapor bahaya. Tambahkan titik lain (satu per baris) untuk peralatan atau lokasi yang sering bermasalah, misalnya Pompa transfer P-301.</p>
+      <div id="areas" class="qr-areas"><div class="loading">Memuat area…</div></div>
+      <h2 style="margin-top:1.25rem">2. Jenis QR</h2>
+      <label class="choice" style="margin-bottom:.5rem"><input type="checkbox" id="opt-report" checked><span><strong>Lapor bahaya</strong><small>Ditempel di area kerja, dekat peralatan, atau di pos.</small></span></label>
+      <label class="choice" style="margin-bottom:1rem"><input type="checkbox" id="opt-muster" checked><span><strong>Lapor hadir apel darurat</strong><small>Ditempel di papan titik kumpul. Saat ada apel darurat, pekerja memindai QR ini untuk lapor hadir.</small></span></label>
+      <div class="actions"><button class="btn" type="button" id="btn-make">Buat QR</button><button class="btn secondary" type="button" id="btn-print" disabled>Cetak / simpan PDF</button></div>
+    </section>
+
+    <div id="sheet" class="qr-sheet"></div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/vendor/qrcode.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, toast } = App;
+      const me = await App.guard({ roles: ["hse"] });
+      if (!me) return;
+      App.renderShell(me, "hse/konten.html");
+      const $ = (id) => document.getElementById(id);
+      const { data: areas, error } = await sb.from("areas").select("id, name, assembly_point, is_active").eq("is_active", true).order("name");
+      if (error) { $("areas").innerHTML = `<div class="notice error">Area gagal dimuat.</div>`; return; }
+      $("areas").innerHTML = (areas || []).map((a) => `<div class="qr-area">
+          <label class="check-row"><input type="checkbox" data-area="${a.id}" checked> <strong>${esc(a.name)}</strong></label>
+          <textarea rows="2" data-extra="${a.id}" placeholder="Titik tambahan, satu per baris (boleh kosong)"></textarea>
+        </div>`).join("") || `<p class="muted">Belum ada area aktif. Tambahkan di Master Data.</p>`;
+
+      const base = (rel) => new URL(rel, location.href).href;
+      function qrSvg(text) {
+        const q = qrcode(0, "M");
+        q.addData(text);
+        q.make();
+        return q.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+      }
+      function card(kind, area, spot, url) {
+        const report = kind === "report";
+        return `<article class="qr-card ${report ? "" : "muster"}">
+          <p class="qr-org">PT AI Energi Nusantara</p>
+          <h2>${report ? "Lihat bahaya? Laporkan." : "Apel darurat: lapor hadir"}</h2>
+          <div class="qr-code">${qrSvg(url)}</div>
+          <p class="qr-place"><b>${esc(area.name)}</b>${spot ? `<br>${esc(spot)}` : ""}</p>
+          <p class="qr-how">${report
+            ? "Pindai dengan kamera HP. Halaman Lapor Bahaya terbuka dengan lokasi ini sudah terisi. Boleh tanpa nama."
+            : `Pindai setelah Anda sampai di titik kumpul${area.assembly_point ? ` (${esc(area.assembly_point)})` : ""}. Kehadiran langsung tercatat.`}</p>
+          <p class="qr-url">${esc(url.replace(/^https?:\/\//, ""))}</p>
+        </article>`;
+      }
+
+      $("btn-make").addEventListener("click", () => {
+        const cards = [];
+        for (const a of areas) {
+          if (!document.querySelector(`[data-area="${a.id}"]`).checked) continue;
+          if ($("opt-report").checked) {
+            const spots = ["", ...document.querySelector(`[data-extra="${a.id}"]`).value.split("\n").map((s) => s.trim()).filter(Boolean)];
+            for (const spot of spots) {
+              const u = new URL(base("../pekerja/lapor.html"));
+              u.searchParams.set("area", a.id);
+              if (spot) u.searchParams.set("lokasi", spot);
+              cards.push(card("report", a, spot, u.href));
+            }
+          }
+          if ($("opt-muster").checked) {
+            const u = new URL(base("../pekerja/hadir.html"));
+            u.searchParams.set("area", a.id);
+            cards.push(card("muster", a, "Titik kumpul", u.href));
+          }
+        }
+        if (!cards.length) return toast("Pilih minimal satu area dan satu jenis QR.", "error");
+        $("sheet").innerHTML = cards.join("");
+        $("btn-print").disabled = false;
+        toast(`${cards.length} QR siap dicetak.`);
+        $("sheet").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      $("btn-print").addEventListener("click", () => window.print());
+    })();
+  </script>
+</body>
+</html>

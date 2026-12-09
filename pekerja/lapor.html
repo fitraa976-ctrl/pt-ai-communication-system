@@ -96,6 +96,17 @@
       }
       $("area").innerHTML = `<option value="">Pilih area…</option>` + (ar.data || []).map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("") + `<option value="">Lainnya / di luar area</option>`;
       if (emp.data?.area_id) $("area").value = emp.data.area_id;
+      // Dibuka dari QR code lokasi: area dan lokasi terisi otomatis
+      const qp = new URLSearchParams(location.search);
+      const qrArea = qp.get("area"), qrLoc = (qp.get("lokasi") || "").slice(0, 150);
+      function applyQr() {
+        if (qrArea && [...$("area").options].some((o) => o.value === qrArea)) $("area").value = qrArea;
+        if (qrLoc) $("loc").value = qrLoc;
+      }
+      applyQr();
+      if (qrArea || qrLoc) {
+        $("form").insertAdjacentHTML("afterbegin", `<div class="notice info" style="margin-bottom:1rem">Lokasi terisi dari QR code: <b>${esc([$("area").selectedOptions[0]?.textContent, qrLoc].filter(Boolean).join(", "))}</b>. Ubah bila tidak sesuai.</div>`);
+      }
       $("cat").innerHTML = Object.entries(K3.HZ_CATEGORY).map(([k, c]) => `<label class="choice"><input type="radio" name="cat" value="${k}"><span><strong>${c.label}</strong><small>${c.hint}</small></span></label>`).join("");
       $("sev").innerHTML = Object.entries(K3.HZ_SEVERITY).map(([k, c]) => `<label class="choice prio-${k}"><input type="radio" name="sev" value="${k}"><span><strong>${c.label}</strong><small>${c.hint}</small></span></label>`).join("");
 
@@ -194,6 +205,7 @@
         photos = [];
         renderPreview();
         if (emp.data?.area_id) $("area").value = emp.data.area_id;
+        applyQr();
       }
       function showDone(html, tone = "ok") {
         const icon = tone === "warn"
