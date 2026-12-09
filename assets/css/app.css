@@ -604,7 +604,10 @@ dialog::backdrop { background: rgba(23, 32, 42, 0.55); }
   border-bottom: 2px solid var(--line);
   margin-bottom: 1rem;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
+.tabs::-webkit-scrollbar { display: none; }
 .tabs button {
   border: 0;
   background: none;
