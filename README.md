@@ -1,6 +1,8 @@
-# PT AI Communication System
+# PT AI Energi Nusantara — Portal K3
 
-Platform komunikasi HSE satu arah: tim HSE menerbitkan informasi K3, pekerja membaca dan mengonfirmasi, HSE memantau hasilnya.
+Portal komunikasi K3 untuk perusahaan migas (simulasi, data fiktif): tim HSE menerbitkan informasi K3, pekerja membaca dan mengonfirmasi, check-in sebelum shift, dan melaporkan bahaya; HSE memantau hasilnya.
+
+Nama repo tetap `pt-ai-communication-system`. PT AI Energi Nusantara adalah perusahaan simulasi; semua data adalah data contoh.
 
 Versi HTML ini menggantikan versi Laravel sebelumnya. Rancangan lengkap ada di dokumen Blueprint v2.0.
 
@@ -61,6 +63,14 @@ Naikkan `VERSION` di `sw.js` (misalnya `ptai-v7.0.1`) supaya HP yang sudah memas
   - HSE: halaman Laporan Bahaya, P5M, dan Konten K3; semua perubahan konten tercatat di audit log
 - [x] Tahap 7: Aplikasi HP (PWA) dan cek akhir rilis
   - Bisa dipasang di layar utama HP (Android: menu akun → "Pasang aplikasi di HP"; iPhone: Safari → Bagikan → Tambah ke Layar Utama)
-  - Darurat dan Pustaka B3 tetap terbuka tanpa internet; halaman lain menampilkan halaman offline dan kembali otomatis saat online
+  - Darurat dan Pustaka B3 tetap terbuka tanpa internet (Tahap 8: juga Beranda/check-in dan Lapor Bahaya); halaman lain menampilkan halaman offline dan kembali otomatis saat online
   - Pengerasan akses database untuk pengunjung tanpa login, Content Security Policy di semua halaman
   - Cek akhir: semua link dan file halaman diperiksa, tes otomatis tampilan dan mode offline lulus
+- [x] Tahap 8: Tema migas PT AI Energi Nusantara
+  - Data area, shift 12 jam, P5M, Pustaka B3, prosedur darurat, dan kontak bertema migas hulu sampai hilir
+  - Kontraktor: master data, perusahaan di data karyawan, target pengumuman dan rekap kepatuhan per perusahaan
+  - Kategori laporan bahaya baru: kebocoran/tumpahan, api/gas berbahaya
+  - Kartu "Mulai shift" di Beranda: peringatan hari ini, titik kumpul, check-in Siap kerja / Perlu evaluasi; rekap dan tindak lanjut di Dashboard HSE
+  - Apel darurat: tombol "Saya sudah di titik kumpul" dan jumlah hadir langsung di halaman detail pengumuman
+  - Offline lapangan: laporan bahaya dan check-in tersimpan di HP saat tanpa sinyal, terkirim otomatis dengan waktu aslinya
+- [ ] Berikutnya: multi-perusahaan dan modul berlangganan
