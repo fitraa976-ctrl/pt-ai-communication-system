@@ -346,7 +346,9 @@
     if (cur.trim()) out.push(cur.trim());
     return out.flatMap((c) => (c.length <= 220 ? [c] : c.match(/.{1,200}(\s|$)/g).map((x) => x.trim()))).filter(Boolean);
   }
-  function speak(text, onEnd) {
+  const ID_MISSING = "Suara Bahasa Indonesia belum ada di HP ini, jadi dibacakan dengan suara bawaan HP. Supaya lafalnya Indonesia: pasang \"Layanan Ucapan oleh Google\" dari Play Store, jadikan mesin utama di Pengaturan → Output teks ke ucapan, lalu unduh Bahasa Indonesia.";
+  let warnedNoId = false;
+  function speak(text, onEnd, fallback = false) {
     if (!canSpeak()) return false;
     const synth = window.speechSynthesis;
     const my = ++session;
@@ -355,6 +357,14 @@
     let started = false, finished = false, guard = null;
     const done = (fail) => {
       if (finished || my !== session) return;
+      // Mesin menolak bahasa Indonesia (tidak ada suaranya): ulangi sekali dengan suara bawaan HP.
+      if (fail && !fallback && /synthesis-failed|language-unavailable|voice-unavailable/.test(fail) && !pickVoice()) {
+        finished = true; speaking = null; clearTimeout(guard);
+        try { synth.cancel(); } catch (e) {}
+        if (!warnedNoId) { warnedNoId = true; window.App?.toast && App.toast(ID_MISSING, "ok", 12000); }
+        setTimeout(() => { if (my === session) speak(text, onEnd, true); }, 300);
+        return;
+      }
       finished = true; speaking = null; clearTimeout(guard);
       if (fail) {
         try { synth.cancel(); } catch (e) {}
@@ -367,12 +377,18 @@
       }
       onEnd && onEnd();
     };
-    const voice = pickVoice();
+    const all = synth.getVoices();
+    const voice = fallback ? (all.find((v) => v.default) || all[0] || null) : pickVoice();
+    // Sudah jelas tidak ada suara Indonesia: langsung pakai suara bawaan, tanpa menunggu gagal.
+    if (!fallback && !voice && all.length) {
+      if (!warnedNoId) { warnedNoId = true; window.App?.toast && App.toast(ID_MISSING, "ok", 12000); }
+      return speak(text, onEnd, true);
+    }
     const go = () => {
       if (my !== session) return;
       list.forEach((t, i) => {
         const u = new SpeechSynthesisUtterance(t);
-        u.lang = "id-ID";
+        if (fallback) { if (voice?.lang) u.lang = voice.lang.replace("_", "-"); } else u.lang = "id-ID";
         u.rate = 0.95;
         if (voice) u.voice = voice;
         u.onstart = () => { started = true; };
