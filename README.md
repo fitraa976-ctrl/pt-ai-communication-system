@@ -73,4 +73,10 @@ Naikkan `VERSION` di `sw.js` (misalnya `ptai-v7.0.1`) supaya HP yang sudah memas
   - Kartu "Mulai shift" di Beranda: peringatan hari ini, titik kumpul, check-in Siap kerja / Perlu evaluasi; rekap dan tindak lanjut di Dashboard HSE
   - Apel darurat: tombol "Saya sudah di titik kumpul" dan jumlah hadir langsung di halaman detail pengumuman
   - Offline lapangan: laporan bahaya dan check-in tersimpan di HP saat tanpa sinyal, terkirim otomatis dengan waktu aslinya
+- [x] Tahap 9: Penyederhanaan alur untuk lokasi sinyal lemah
+  - Inbox, baca pengumuman, dan P5M bisa dipakai tanpa sinyal; konfirmasi dan tanda hadir terkirim otomatis
+  - Materi P5M masuk kartu Mulai shift: satu tombol mencatat check-in dan hadir P5M
+  - Pengaturan perusahaan: check-in bisa dimatikan; frasa konfirmasi hanya untuk prioritas Tinggi
+  - Template pengumuman dan peringatan bertema migas
+  - Laporan bulanan K3 satu klik (cetak/PDF dan Excel)
 - [ ] Berikutnya: multi-perusahaan dan modul berlangganan
