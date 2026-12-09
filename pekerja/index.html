@@ -37,22 +37,35 @@
   <script>
     (async () => {
       const { sb, esc, fmtDateTime } = App;
-      const me = await App.guard({ roles: ["employee"] });
+      const me = await App.guard({ roles: ["employee"], offline: true });
       if (!me) return;
       App.renderShell(me, "pekerja/index.html");
       document.getElementById("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
 
-      const { data, error } = await sb
-        .from("announcement_recipients")
-        .select("announcement_id, delivered_at, opened_at, confirmed_at, announcements(id, title, priority, confirm_type, status, expires_at, published_at, categories(name))");
       const box = document.getElementById("inbox");
+      // Online: ambil dari server lalu simpan di HP. Tanpa sinyal: pakai simpanan terakhir.
+      let { data, error } = me.offline || !navigator.onLine
+        ? { data: null, error: { message: "offline" } }
+        : await sb.from("announcement_recipients")
+            .select("announcement_id, delivered_at, opened_at, confirmed_at, announcements(id, title, body, priority, confirm_type, status, expires_at, published_at, version, categories(name))");
+      let offline = false;
       if (error) {
-        box.innerHTML = `<div class="notice error">Pengumuman gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.</div>`;
-        return;
+        const cached = Ann.loadInboxCache(me.id);
+        if (!cached || !(App.isNetworkError(error) || error.message === "offline")) {
+          box.innerHTML = `<div class="notice error">Pengumuman gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.</div>`;
+          return;
+        }
+        data = cached.rows;
+        offline = true;
+        box.insertAdjacentHTML("beforebegin", `<div class="notice warn" role="status">Tidak ada sinyal. Menampilkan pengumuman yang tersimpan di HP (terakhir diperbarui ${fmtDateTime(cached.at)}). Pengumuman tetap bisa dibaca dan dikonfirmasi; konfirmasi terkirim otomatis saat ada sinyal.</div>`);
+      } else {
+        Ann.saveInboxCache(me.id, data || []);
       }
+      data = await Ann.applyQueued(me.id, data || []);
+      window.addEventListener("ptai-outbox-sent", () => { if (navigator.onLine) location.reload(); });
 
       const live = (data || []).filter((r) => r.announcements && r.announcements.status === "published" && !Ann.isExpired(r.announcements));
-      const isDone = (r) => r.announcements.confirm_type === "open" ? !!r.opened_at : !!r.confirmed_at;
+      const isDone = (r) => r.announcements.confirm_type === "open" ? !!r.opened_at : !!(r.confirmed_at || r._queued);
       const prio = { HIGH: 0, MEDIUM: 1, LOW: 2 };
       const pending = live.filter((r) => !isDone(r))
         .sort((a, b) => prio[a.announcements.priority] - prio[b.announcements.priority] || new Date(b.delivered_at) - new Date(a.delivered_at));
@@ -67,7 +80,9 @@
         const a = r.announcements;
         const finished = isDone(r);
         const alert = !finished && a.priority === "HIGH";
-        const cta = finished
+        const cta = r._queued && !r.confirmed_at
+          ? "Konfirmasi tersimpan di HP, terkirim saat ada sinyal"
+          : finished
           ? (a.confirm_type === "open" ? `Dibaca ${fmtDateTime(r.opened_at)}` : a.confirm_type === "muster" ? `Hadir di titik kumpul ${fmtDateTime(r.confirmed_at)}` : `Dikonfirmasi ${fmtDateTime(r.confirmed_at)}`)
           : (a.confirm_type === "phrase" ? "Baca dan konfirmasi" : a.confirm_type === "muster" ? "Apel darurat: lapor hadir di titik kumpul" : "Baca sekarang");
         const fresh = !r.opened_at ? `<span class="badge blue">Baru</span>` : "";

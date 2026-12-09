@@ -1636,3 +1636,37 @@ a { color: var(--green-dark); }
 .muster-live .progress.big span { background: #fff; opacity: 1; }
 .muster-live p { margin: 0; font-size: 0.88rem; opacity: 0.9; }
 .confirm-box.queued { border-color: #fcd34d; background: #fffbeb; }
+/* P5M di dalam kartu Mulai shift */
+.shift-p5m { margin: 0.7rem 0 0.2rem; border: 1px solid #bfdbfe; background: #eff6ff; border-radius: 12px; padding: 0.6rem 0.8rem; }
+.shift-p5m summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; list-style-position: inside; }
+.shift-p5m summary b { font-size: 0.95rem; }
+.shift-p5m p { margin: 0.6rem 0 0.4rem; font-size: 0.92rem; }
+.shift-p5m ul { margin: 0 0 0.5rem; padding-left: 1.2rem; font-size: 0.9rem; }
+.shift-p5m li + li { margin-top: 0.25rem; }
+.shift-p5m-done { margin: 0.7rem 0 0.2rem; font-size: 0.9rem; color: #1e40af; }
+.shift-actions.single { grid-template-columns: 1fr; margin-top: 1rem; }
+.phrase-rule { display: block; color: #b45309; font-weight: 600; margin-top: 0.25rem; }
+.choice:has(input:disabled) { opacity: 0.6; }
+
+/* =====================================================
+   Laporan bulanan K3 (layar + cetak)
+   ===================================================== */
+.report { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1.4rem 1.5rem; }
+.report-head { display: grid; gap: 0.3rem; border-bottom: 3px solid #059669; padding-bottom: 0.9rem; margin-bottom: 1.1rem; }
+.report-head h2 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+.report-org { margin: 0; font-weight: 700; color: #047857; font-size: 0.9rem; }
+.report .stats { margin-bottom: 1rem; }
+.report-sec { margin-top: 1.2rem; break-inside: avoid; }
+.report-sec h3 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+.report-sec ul { margin: 0; padding-left: 1.2rem; }
+.report-sec li + li { margin-top: 0.3rem; }
+.report-sec.attention { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 12px; padding: 0.8rem 1rem; }
+.report-foot { margin-top: 1.4rem; }
+@media print {
+  body > header, .bottom-nav, .no-print, .toast, .toast-wrap { display: none !important; }
+  html, body, body.has-bottom-nav { background: #fff !important; padding: 0 !important; }
+  main.monthly { max-width: none; margin: 0; padding: 0; }
+  .report { border: 0; padding: 0; }
+  .report .stat { box-shadow: none !important; border: 1px solid #d5dad6; }
+  .table-wrap { overflow: visible !important; }
+}

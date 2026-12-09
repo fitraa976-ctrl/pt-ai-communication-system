@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laporan Bulanan K3 — PT AI Energi Nusantara</title>
+  <meta name="theme-color" content="#0f172a">
+  <!-- pwa+keamanan -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Portal K3">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- /pwa+keamanan -->
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main class="monthly">
+    <div class="page-head no-print">
+      <div>
+        <h1>Laporan bulanan K3</h1>
+        <p>Ringkasan satu bulan, siap dicetak atau dikirim ke manajemen. Semua angka dihitung otomatis dari data aplikasi.</p>
+      </div>
+      <div class="actions">
+        <a class="btn secondary" href="laporan.html">Laporan kepatuhan</a>
+      </div>
+    </div>
+
+    <div class="panel no-print" style="margin-bottom:1rem">
+      <div class="toolbar" style="margin:0">
+        <label for="f-month" class="small muted" style="align-self:center">Bulan</label>
+        <input type="month" id="f-month" aria-label="Bulan laporan">
+        <button class="btn" type="button" id="btn-print">Cetak / simpan PDF</button>
+        <button class="btn secondary" type="button" id="btn-export">Ekspor Excel</button>
+      </div>
+    </div>
+
+    <article id="report" class="report"><div class="loading">Menyusun laporan…</div></article>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/pengumuman.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDateTime, toast } = App;
+      const me = await App.guard({ roles: ["hse", "admin"] });
+      if (!me) return;
+      App.renderShell(me, "hse/laporan.html");
+      const $ = (id) => document.getElementById(id);
+      const OWN = "PT AI Energi Nusantara";
+      const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      $("f-month").value = new URLSearchParams(location.search).get("bulan") || `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+      $("f-month").max = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+
+      const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+      const median = (xs) => { if (!xs.length) return null; const s = xs.slice().sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+      const days = (h) => (h == null ? "–" : h < 24 ? `${Math.max(1, Math.round(h))} jam` : `${(h / 24).toFixed(1).replace(".", ",")} hari`);
+      let report = null;
+
+      async function build() {
+        const [y, m] = $("f-month").value.split("-").map(Number);
+        // Batas bulan dalam waktu Jakarta (UTC+7)
+        const start = new Date(Date.UTC(y, m - 1, 1, -7)).toISOString();
+        const end = new Date(Date.UTC(y, m, 1, -7)).toISOString();
+        const d0 = `${y}-${pad(m)}-01`, d1 = m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`;
+        const label = `${MONTHS[m - 1]} ${y}`;
+        $("report").innerHTML = `<div class="loading">Menyusun laporan ${label}…</div>`;
+
+        const [hz, ann, emp, prof, att, mods, ci, st, con] = await Promise.all([
+          sb.from("hazard_reports").select("id, code, title, category, severity, status, created_at, closed_at, areas(name)").gte("created_at", start).lt("created_at", end).order("created_at"),
+          sb.from("announcements").select("id, title, priority, confirm_type, published_at").neq("status", "draft").gte("published_at", start).lt("published_at", end),
+          sb.from("employees").select("id, status, contractor_id, areas(name)"),
+          sb.from("profiles").select("employee_id, role, is_active"),
+          sb.from("p5m_attendance").select("module_id, employee_id, attended_at").gte("attended_at", start).lt("attended_at", end),
+          sb.from("p5m_modules").select("id, title"),
+          sb.from("shift_checkins").select("employee_id, status, area_id, handled_at, shift_date, areas(name)").gte("shift_date", d0).lt("shift_date", d1),
+          sb.from("safety_settings").select("*").maybeSingle(),
+          sb.from("contractors").select("id, name"),
+        ]);
+        const err = [hz, ann, emp, prof, att, mods, ci, con].find((x) => x.error);
+        if (err) { $("report").innerHTML = `<div class="notice error">Data gagal dimuat: ${esc(err.error.message)}</div>`; return; }
+        const anns = ann.data || [];
+        let recs = [];
+        if (anns.length) {
+          const r = await sb.from("announcement_recipients").select("announcement_id, employee_id, opened_at, confirmed_at").in("announcement_id", anns.map((a) => a.id));
+          recs = r.data || [];
+        }
+        {
+          const ids = new Set(anns.map((a) => a.id));
+          recs = recs.filter((x) => ids.has(x.announcement_id));
+        }
+        const empById = new Map((emp.data || []).map((e) => [e.id, e]));
+        const conName = (id) => (con.data || []).find((c) => c.id === id)?.name || OWN;
+        const annById = new Map(anns.map((a) => [a.id, a]));
+        const isDone = (r) => { const a = annById.get(r.announcement_id); return a.confirm_type === "open" ? !!r.opened_at : !!r.confirmed_at; };
+
+        // ----- Laporan bahaya -----
+        const reps = hz.data || [];
+        const closed = reps.filter((r) => r.status === "selesai");
+        const fixHours = closed.filter((r) => r.closed_at).map((r) => (new Date(r.closed_at) - new Date(r.created_at)) / 36e5);
+        const openHigh = reps.filter((r) => r.severity === "HIGH" && !["selesai", "ditolak"].includes(r.status));
+        const byCat = Object.entries(K3.HZ_CATEGORY).map(([k, c]) => ({ name: c.label, in: reps.filter((r) => r.category === k).length, done: reps.filter((r) => r.category === k && r.status === "selesai").length })).filter((x) => x.in);
+        const areaMap = new Map();
+        reps.forEach((r) => { const k = r.areas?.name || "Lainnya"; const x = areaMap.get(k) || { name: k, in: 0, high: 0, done: 0 }; x.in++; if (r.severity === "HIGH") x.high++; if (r.status === "selesai") x.done++; areaMap.set(k, x); });
+        const byArea = [...areaMap.values()].sort((a, b) => b.in - a.in);
+
+        // ----- Pengumuman -----
+        const normal = recs.filter((r) => annById.get(r.announcement_id).confirm_type !== "muster");
+        const readPct = pct(normal.filter(isDone).length, normal.length);
+        const compMap = new Map();
+        normal.forEach((r) => { const e = empById.get(r.employee_id); const k = conName(e?.contractor_id); const x = compMap.get(k) || { name: k, total: 0, done: 0 }; x.total++; if (isDone(r)) x.done++; compMap.set(k, x); });
+        const byCompany = [...compMap.values()].sort((a, b) => (a.name === OWN ? -1 : b.name === OWN ? 1 : a.name.localeCompare(b.name)));
+        const musters = anns.filter((a) => a.confirm_type === "muster").map((a) => {
+          const rs = recs.filter((r) => r.announcement_id === a.id);
+          return { title: a.title, at: a.published_at, total: rs.length, done: rs.filter((r) => r.confirmed_at).length };
+        });
+
+        // ----- P5M -----
+        const attRows = att.data || [];
+        const modName = (id) => (mods.data || []).find((x) => x.id === id)?.title || `Materi #${id}`;
+        const p5mMap = new Map();
+        attRows.forEach((a) => p5mMap.set(a.module_id, (p5mMap.get(a.module_id) || 0) + 1));
+        const byModule = [...p5mMap.entries()].map(([id, n]) => ({ name: modName(id), n })).sort((a, b) => b.n - a.n);
+        const p5mPeople = new Set(attRows.map((a) => a.employee_id)).size;
+
+        // ----- Check-in -----
+        const cis = ci.data || [];
+        const evals = cis.filter((c) => c.status === "evaluasi");
+        const ciArea = new Map();
+        cis.forEach((c) => { const k = c.areas?.name || "Lainnya"; const x = ciArea.get(k) || { name: k, n: 0, ev: 0 }; x.n++; if (c.status === "evaluasi") x.ev++; ciArea.set(k, x); });
+        const byCiArea = [...ciArea.values()].sort((a, b) => b.n - a.n);
+        const ciDays = new Set(cis.map((c) => c.shift_date)).size;
+
+        // ----- Rekor keselamatan per akhir bulan -----
+        const asOf = new Date(Math.min(Date.now(), new Date(end) - 1));
+        let lti = null;
+        if (st.data?.last_incident_date) {
+          const [ly, lm, ld] = st.data.last_incident_date.split("-").map(Number);
+          lti = Math.max(0, Math.floor((Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate()) - Date.UTC(ly, lm - 1, ld)) / 864e5));
+        }
+        const activeEmp = (emp.data || []).filter((e) => e.status === "Aktif").length;
+
+        report = { label, reps, closed, fixHours, openHigh, byCat, byArea, anns, readPct, byCompany, musters, attRows, byModule, p5mPeople, cis, evals, byCiArea, ciDays, lti, activeEmp, normal };
+        render();
+      }
+
+      function table(head, rows) {
+        return rows.length
+          ? `<div class="table-wrap"><table class="data"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td data-label="${head[i]}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+          : `<p class="muted">Tidak ada data bulan ini.</p>`;
+      }
+
+      function render() {
+        const r = report;
+        const kpi = (n, l, tone = "") => `<div class="stat ${tone}"><b>${n}</b><span>${l}</span></div>`;
+        const highlights = [];
+        if (r.closed.length) highlights.push(`${r.closed.length} bahaya diperbaiki bulan ini, median ${days(median(r.fixHours))} sejak dilaporkan.`);
+        if (r.reps.length) highlights.push(`${r.reps.length} laporan bahaya dari pekerja, ${r.reps.filter((x) => x.category === "nearmiss").length} di antaranya hampir celaka.`);
+        if (r.normal.length) highlights.push(`Kepatuhan baca pengumuman ${r.readPct}% dari ${r.normal.length} penerimaan.`);
+        if (r.attRows.length) highlights.push(`${r.attRows.length} kehadiran P5M dari ${r.p5mPeople} pekerja.`);
+        if (r.cis.length) highlights.push(`${r.cis.length} check-in shift dalam ${r.ciDays} hari; ${r.evals.length} memilih Perlu evaluasi, ${r.evals.filter((c) => c.handled_at).length} sudah ditemui.`);
+        const attention = [];
+        if (r.openHigh.length) attention.push(`${r.openHigh.length} laporan risiko tinggi dari bulan ini masih terbuka.`);
+        const lowCo = r.byCompany.filter((x) => x.total >= 3 && pct(x.done, x.total) < 80);
+        if (lowCo.length) attention.push(`Kepatuhan baca di bawah 80%: ${lowCo.map((x) => `${x.name} (${pct(x.done, x.total)}%)`).join(", ")}.`);
+        const unhandled = r.evals.filter((c) => !c.handled_at).length;
+        if (unhandled) attention.push(`${unhandled} check-in Perlu evaluasi belum ditandai sudah ditemui.`);
+
+        $("report").innerHTML = `
+          <header class="report-head">
+            <div><p class="report-org">${OWN}</p><h2>Laporan Bulanan K3: ${r.label}</h2></div>
+            <p class="small muted">Disusun otomatis oleh Portal K3, ${fmtDateTime(new Date().toISOString())}, oleh ${esc(me.full_name)}. ${r.activeEmp} karyawan aktif.</p>
+          </header>
+          <div class="stats">
+            ${r.lti != null ? kpi(r.lti.toLocaleString("id-ID"), "Hari kerja tanpa kecelakaan (per akhir bulan)") : ""}
+            ${kpi(r.reps.length, "Laporan bahaya masuk")}
+            ${kpi(r.closed.length, "Selesai diperbaiki")}
+            ${kpi(days(median(r.fixHours)), "Median waktu perbaikan")}
+            ${kpi(r.openHigh.length, "Risiko tinggi masih terbuka", r.openHigh.length ? "bad" : "")}
+            ${kpi(r.anns.length, "Pengumuman terbit")}
+            ${kpi(`${r.readPct}%`, "Kepatuhan baca pengumuman", r.normal.length && r.readPct < 80 ? "warn" : "")}
+            ${kpi(r.attRows.length, "Kehadiran P5M")}
+            ${kpi(r.cis.length, "Check-in shift")}
+            ${kpi(r.musters.length, "Apel darurat / simulasi")}
+          </div>
+          ${highlights.length ? `<section class="report-sec"><h3>Ringkasan</h3><ul>${highlights.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>` : ""}
+          ${attention.length ? `<section class="report-sec attention"><h3>Perlu perhatian</h3><ul>${attention.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>` : ""}
+          <section class="report-sec"><h3>Laporan bahaya per kategori</h3>${table(["Kategori", "Masuk", "Selesai"], r.byCat.map((x) => [esc(x.name), x.in, x.done]))}</section>
+          <section class="report-sec"><h3>Laporan bahaya per area</h3>${table(["Area", "Masuk", "Risiko tinggi", "Selesai"], r.byArea.map((x) => [esc(x.name), x.in, x.high, x.done]))}</section>
+          <section class="report-sec"><h3>Risiko tinggi yang masih terbuka</h3>${table(["Kode", "Laporan", "Status", "Masuk"], r.openHigh.map((x) => [esc(x.code), esc(x.title), esc(K3.HZ_STATUS[x.status]?.label || x.status), fmtDateTime(x.created_at)]))}</section>
+          <section class="report-sec"><h3>Kepatuhan baca pengumuman per perusahaan</h3>${table(["Perusahaan", "Penerimaan", "Selesai", "Kepatuhan"], r.byCompany.map((x) => [esc(x.name), x.total, x.done, `${pct(x.done, x.total)}%`]))}</section>
+          <section class="report-sec"><h3>Kehadiran P5M per materi</h3>${table(["Materi", "Kehadiran"], r.byModule.map((x) => [esc(x.name), x.n]))}</section>
+          <section class="report-sec"><h3>Check-in shift per area</h3>${table(["Area", "Check-in", "Perlu evaluasi"], r.byCiArea.map((x) => [esc(x.name), x.n, x.ev]))}</section>
+          <section class="report-sec"><h3>Apel darurat</h3>${table(["Apel", "Waktu", "Hadir"], r.musters.map((x) => [esc(x.title), fmtDateTime(x.at), `${x.done} dari ${x.total} (${pct(x.done, x.total)}%)`]))}</section>
+          <p class="small muted report-foot">Laporan ini ringkasan dari data Portal K3 dan melengkapi, bukan menggantikan, laporan K3 resmi perusahaan.</p>`;
+      }
+
+      $("f-month").addEventListener("change", build);
+      $("btn-print").addEventListener("click", () => window.print());
+      $("btn-export").addEventListener("click", async () => {
+        if (!report) return;
+        const r = report, btn = $("btn-export");
+        btn.disabled = true; btn.textContent = "Menyiapkan…";
+        try {
+          const sub = `Disusun otomatis ${fmtDateTime(new Date().toISOString())} oleh ${me.full_name}.`;
+          const sheet = (name, title, cols, rows) => ({ name, title, subtitle: sub, columns: cols, rows });
+          await Ann.downloadXlsx(`laporan-bulanan-k3-${$("f-month").value}.xlsx`, [
+            sheet("Ringkasan", `Laporan Bulanan K3 ${OWN}: ${r.label}`, [{ header: "Indikator", key: "k", width: 44 }, { header: "Nilai", key: "v", width: 22 }], [
+              ...(r.lti != null ? [{ k: "Hari kerja tanpa kecelakaan (per akhir bulan)", v: r.lti }] : []),
+              { k: "Laporan bahaya masuk", v: r.reps.length }, { k: "Selesai diperbaiki", v: r.closed.length },
+              { k: "Median waktu perbaikan", v: days(median(r.fixHours)) }, { k: "Risiko tinggi masih terbuka", v: r.openHigh.length },
+              { k: "Pengumuman terbit", v: r.anns.length }, { k: "Kepatuhan baca pengumuman", v: `${r.readPct}%` },
+              { k: "Kehadiran P5M", v: r.attRows.length }, { k: "Pekerja yang ikut P5M", v: r.p5mPeople },
+              { k: "Check-in shift", v: r.cis.length }, { k: "Perlu evaluasi", v: r.evals.length }, { k: "Apel darurat / simulasi", v: r.musters.length },
+            ]),
+            sheet("Laporan bahaya", `Laporan bahaya ${r.label}`, [
+              { header: "Kode", key: "code", width: 12 }, { header: "Judul", key: "title", width: 46 }, { header: "Kategori", key: "cat", width: 22 },
+              { header: "Risiko", key: "sev", width: 10 }, { header: "Area", key: "area", width: 28 }, { header: "Status", key: "status", width: 20 },
+              { header: "Masuk", key: "in", width: 20 }, { header: "Ditutup", key: "out", width: 20 },
+            ], r.reps.map((x) => ({ code: x.code, title: x.title, cat: K3.HZ_CATEGORY[x.category]?.label, sev: K3.HZ_SEVERITY[x.severity]?.label, area: x.areas?.name || "", status: K3.HZ_STATUS[x.status]?.label, in: Ann.xlDate(x.created_at), out: x.closed_at ? Ann.xlDate(x.closed_at) : "" }))),
+            sheet("Per perusahaan", `Kepatuhan baca per perusahaan ${r.label}`, [{ header: "Perusahaan", key: "name", width: 34 }, { header: "Penerimaan", key: "total", width: 14 }, { header: "Selesai", key: "done", width: 12 }, { header: "Kepatuhan", key: "p", width: 12, numFmt: "0%" }],
+              r.byCompany.map((x) => ({ name: x.name, total: x.total, done: x.done, p: x.total ? x.done / x.total : 0 }))),
+            sheet("P5M", `Kehadiran P5M ${r.label}`, [{ header: "Materi", key: "name", width: 50 }, { header: "Kehadiran", key: "n", width: 12 }], r.byModule),
+            sheet("Check-in", `Check-in shift per area ${r.label}`, [{ header: "Area", key: "name", width: 34 }, { header: "Check-in", key: "n", width: 12 }, { header: "Perlu evaluasi", key: "ev", width: 16 }], r.byCiArea),
+          ]);
+        } catch (e) { toast(`Ekspor gagal: ${e.message}`, "error"); }
+        btn.disabled = false; btn.textContent = "Ekspor Excel";
+      });
+      await build();
+    })();
+  </script>
+</body>
+</html>

@@ -29,7 +29,7 @@
   <script>
     (async () => {
       const { sb, esc, fmtDateTime } = App;
-      const me = await App.guard({ roles: ["employee"] });
+      const me = await App.guard({ roles: ["employee"], offline: true });
       if (!me) return;
       App.renderShell(me, "pekerja/index.html");
       const app = document.getElementById("app");
@@ -41,20 +41,50 @@
       if (!id) return notFound();
 
       // Catat bahwa pengumuman dibuka (hanya waktu pertama yang disimpan)
-      const opened = await sb.rpc("open_announcement", { p_id: id });
-      if (opened.error) return notFound();
+      let offline = me.offline || !navigator.onLine;
+      let opened = offline ? null : await sb.rpc("open_announcement", { p_id: id });
+      if (opened?.error && App.isNetworkError(opened.error)) offline = true;
+      else if (opened?.error) return notFound();
 
-      const [x, att] = await Promise.all([
-        sb.from("announcements").select("id, title, body, priority, confirm_type, status, expires_at, published_at, version, categories(name)").eq("id", id).maybeSingle(),
-        sb.from("announcement_attachments").select("*").eq("announcement_id", id).order("id"),
-      ]);
-      if (!x.data) return notFound();
-      const a = x.data;
-      const links = await Ann.attachmentLinks(att.data || []);
-      let rec = opened.data; // { opened_at, confirmed_at, wrong_attempts }
-      App.refreshInboxBadge();
+      let a, att = { data: [] }, links = {}, rec;
+      if (!offline) {
+        let x;
+        [x, att] = await Promise.all([
+          sb.from("announcements").select("id, title, body, priority, confirm_type, status, expires_at, published_at, version, categories(name)").eq("id", id).maybeSingle(),
+          sb.from("announcement_attachments").select("*").eq("announcement_id", id).order("id"),
+        ]);
+        if (!x.data) return notFound();
+        a = x.data;
+        links = await Ann.attachmentLinks(att.data || []);
+        rec = opened.data; // { opened_at, confirmed_at, wrong_attempts }
+        Ann.patchInboxCache(me.id, id, { opened_at: rec.opened_at, confirmed_at: rec.confirmed_at });
+        App.refreshInboxBadge();
+      } else {
+        // Tanpa sinyal: baca dari simpanan di HP, catatan "dibuka" dikirim belakangan
+        const rows = await Ann.applyQueued(me.id, Ann.loadInboxCache(me.id)?.rows || []);
+        const row = rows.find((r) => r.announcement_id === id);
+        if (!row?.announcements?.body) {
+          app.innerHTML = `<div class="notice warn">Pengumuman ini belum tersimpan di HP. Buka lagi saat ada sinyal.</div><a class="btn secondary" href="index.html">Kembali ke inbox</a>`;
+          return;
+        }
+        a = row.announcements;
+        rec = { opened_at: row.opened_at, confirmed_at: row.confirmed_at, wrong_attempts: 0, _queued: row._queued };
+        if (!rec.opened_at) {
+          await App.outbox.add({ kind: "ann-open", owner: me.id, payload: { id } });
+          rec.opened_at = new Date().toISOString();
+        }
+      }
+      const queueConfirm = async (phrase) => {
+        await App.outbox.add({ kind: "ann-confirm", owner: me.id, payload: { id, phrase } });
+        rec = { ...rec, _queued: new Date().toISOString() };
+        App.toast("Tidak ada sinyal. Konfirmasi disimpan di HP dan terkirim otomatis saat ada sinyal.");
+        render();
+      };
 
       function confirmBox() {
+        if (rec._queued && !rec.confirmed_at) {
+          return `<div class="confirm-box queued"><div class="confirm-done"><svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d97706"/><path d="M12 6.5v6.2l3.6 2.1" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><div><strong>${a.confirm_type === "muster" ? "Lapor hadir tersimpan di HP." : "Konfirmasi tersimpan di HP."}</strong><br><span class="small">${a.confirm_type === "phrase" ? "Frasa diperiksa dan dicatat begitu ada sinyal." : "Terkirim otomatis begitu ada sinyal."}${a.confirm_type === "muster" ? " Bila darurat sungguhan, lapor juga langsung ke koordinator titik kumpul." : ""}</span></div></div></div>`;
+        }
         if (a.confirm_type === "open") {
           return `<div class="confirm-box"><div class="confirm-done">${CHECK}<div><strong>Tercatat sudah dibaca.</strong><br><span class="small">Dibuka ${fmtDateTime(rec.opened_at)}. Pengumuman ini tidak memerlukan frasa.</span></div></div></div>`;
         }
@@ -104,6 +134,7 @@
             ${a.version > 1 ? `<div class="notice warn" style="margin-top:1rem">Pengumuman ini diperbarui oleh tim HSE. Baca lagi sampai selesai, lalu konfirmasi ulang.</div>` : ""}
             <div class="ann-body" style="margin-top:1rem">${Ann.renderBody(a.body)}</div>
             ${(att.data || []).length ? `<h2 style="font-size:1.15rem;margin-top:1rem">Lampiran</h2>${Ann.attachmentsHtml(att.data, links)}` : ""}
+            ${offline ? `<p class="small muted" style="margin-top:1rem">Dibuka tanpa sinyal. Lampiran (bila ada) bisa dibuka saat ada sinyal.</p>` : ""}
           </article>
           ${confirmBox()}
           <p style="margin-top:1.25rem"><a class="btn secondary" href="index.html">Kembali ke inbox</a></p>`;
@@ -113,7 +144,9 @@
           const msg = document.getElementById("confirm-msg");
           mbtn.disabled = true;
           mbtn.textContent = "Mencatat…";
+          if (offline || !navigator.onLine) return queueConfirm(null);
           const { data, error } = await sb.rpc("confirm_announcement", { p_id: id, p_phrase: null });
+          if (error && App.isNetworkError(error)) return queueConfirm(null);
           if (error || !data?.ok) {
             mbtn.disabled = false;
             mbtn.textContent = "Saya sudah di titik kumpul";
@@ -122,6 +155,7 @@
             return;
           }
           rec = { ...rec, confirmed_at: data.confirmed_at };
+          Ann.patchInboxCache(me.id, id, { confirmed_at: data.confirmed_at });
           App.toast("Kehadiran tercatat. Tetap di titik kumpul.");
           render();
           App.refreshInboxBadge();
@@ -140,7 +174,9 @@
           const btn = document.getElementById("confirm-btn");
           btn.disabled = true;
           btn.textContent = "Memeriksa…";
+          if (offline || !navigator.onLine) return queueConfirm(phrase);
           const { data, error } = await sb.rpc("confirm_announcement", { p_id: id, p_phrase: phrase });
+          if (error && App.isNetworkError(error)) return queueConfirm(phrase);
           btn.disabled = false;
           btn.textContent = "Konfirmasi";
           if (error) {
@@ -155,6 +191,7 @@
             return;
           }
           rec = { ...rec, confirmed_at: data.confirmed_at };
+          Ann.patchInboxCache(me.id, id, { confirmed_at: data.confirmed_at });
           App.toast("Konfirmasi tersimpan. Terima kasih.");
           render();
           App.refreshInboxBadge();

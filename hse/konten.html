@@ -24,7 +24,7 @@
     <div class="page-head"><div><h1>Konten K3</h1><p>Isi yang tampil di beranda dan halaman darurat pekerja.</p></div></div>
     <div class="tabs" role="tablist" id="tabs">
       <button role="tab" data-t="alerts" aria-selected="true">Peringatan aktif</button>
-      <button role="tab" data-t="settings" aria-selected="false">Rekor keselamatan</button>
+      <button role="tab" data-t="settings" aria-selected="false">Pengaturan</button>
       <button role="tab" data-t="contacts" aria-selected="false">Nomor darurat</button>
       <button role="tab" data-t="procs" aria-selected="false">Prosedur darurat</button>
       <button role="tab" data-t="assembly" aria-selected="false">Titik kumpul</button>
@@ -64,6 +64,22 @@
       const toLocal = (iso) => { if (!iso) return ""; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 
       const KIND = { kebakaran: "Kebakaran", medis: "Medis / cedera", b3: "Tumpahan B3 / gas", gempa: "Gempa bumi", umum: "Umum" };
+
+      // Template peringatan yang sering dipakai (tema migas)
+      const ALERT_TPL = [
+        { name: "Pekerjaan panas (hot work)", title: "Pekerjaan panas: [PEKERJAAN] di [LOKASI]", level: "HIGH", hours: 72,
+          description: "Izin kerja panas aktif. Gas test setiap 2 jam, fire watch wajib di lokasi, jauhkan bahan mudah terbakar." },
+        { name: "Pembacaan H2S atau gas tinggi", title: "Pembacaan H2S di atas [KADAR] ppm di [LOKASI]", level: "HIGH", hours: 24,
+          description: "Wajib detektor H2S personal dan SCBA siaga. Masuk area hanya dengan izin dari Control Room." },
+        { name: "Masuk ruang terbatas", title: "Pekerjaan ruang terbatas di [TANGKI/BEJANA]", level: "HIGH", hours: 48,
+          description: "Hanya personel berizin yang boleh masuk. Petugas jaga di luar wajib ada. Jangan masuk menolong tanpa tim penyelamat." },
+        { name: "Pengangkatan crane", title: "Pengangkatan crane di [LOKASI]", level: "MEDIUM", hours: 12,
+          description: "Area di bawah beban ditutup. Jangan melintas di bawah beban, ikuti arahan pemberi aba-aba." },
+        { name: "Bongkar muat dan lalu lintas truk", title: "Bongkar muat di [LOKASI]", level: "MEDIUM", hours: 48,
+          description: "Jalur truk dibatasi. Pejalan kaki memakai jalur hijau dan rompi reflektif." },
+        { name: "Cuaca ekstrem", title: "Waspada hujan petir dan angin kencang", level: "MEDIUM", hours: 12,
+          description: "Hentikan pekerjaan di ketinggian dan pengangkatan crane saat petir atau angin kencang. Jauhi atap tangki dan pipe rack." },
+      ];
 
       // Definisi tabel yang bisa dikelola
       const CFG = {
@@ -188,10 +204,23 @@
         editing = x;
         const c = CFG[tab];
         $("dlg-title").textContent = x ? `Ubah ${c.noun}` : `Tambah ${c.noun}`;
-        $("dlg-body").innerHTML = `<div id="msg" class="notice error hidden"></div>` + c.fields.map((f) => {
+        const tplHtml = tab === "alerts" && !x
+          ? `<div class="field"><label for="f-tpl">Mulai dari template</label><select id="f-tpl"><option value="">Tulis sendiri</option>${ALERT_TPL.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join("")}</select><div class="hint">Ganti isian dalam [KURUNG SIKU], lalu pilih area dan waktu berakhir.</div></div>`
+          : "";
+        $("dlg-body").innerHTML = `<div id="msg" class="notice error hidden"></div>` + tplHtml + c.fields.map((f) => {
           const v = x ? x[f.key] : (typeof f.def === "function" ? f.def() : f.def);
           return fieldHtml(f, v);
         }).join("");
+        $("f-tpl")?.addEventListener("change", () => {
+          const t = ALERT_TPL[$("f-tpl").value];
+          if (!t) return;
+          $("f-title").value = t.title;
+          $("f-description").value = t.description;
+          $("f-level").value = t.level;
+          $("f-starts_at").value = toLocal(new Date().toISOString());
+          $("f-ends_at").value = toLocal(new Date(Date.now() + t.hours * 36e5).toISOString());
+          $("f-title").focus();
+        });
         $("dlg").showModal();
       }
 
@@ -207,6 +236,9 @@
           else if (f.type === "datetime") v = el.value ? new Date(el.value).toISOString() : null;
           else if (f.type === "select") v = el.value === "" ? null : (/^\d+$/.test(el.value) && f.key.endsWith("_id") ? Number(el.value) : el.value);
           else v = el.value.trim() || null;
+          if (tab === "alerts" && typeof v === "string" && /\[[A-Z0-9 /]+\]/.test(v)) {
+            $("msg").textContent = "Ganti isian dalam [KURUNG SIKU] dari template dengan informasi sebenarnya."; return $("msg").classList.remove("hidden");
+          }
           if (f.req && (v === null || v === "" || (Array.isArray(v) && !v.length))) {
             $("msg").textContent = `${f.label} wajib diisi.`; return $("msg").classList.remove("hidden");
           }
@@ -230,16 +262,20 @@
             <div class="field"><label for="st-date">Tanggal kecelakaan (LTI) terakhir</label><input id="st-date" type="date" value="${st?.last_incident_date || ""}"></div>
             <div class="field"><label for="st-target">Target hari tanpa kecelakaan</label><input id="st-target" type="text" inputmode="numeric" value="${st?.target_days || 500}"></div>
             <div class="field"><label for="st-note">Catatan</label><input id="st-note" type="text" value="${esc(st?.note || "")}"></div>
+            <h2 style="margin-top:1.25rem">Alur kerja</h2>
+            <label class="choice" style="margin-bottom:.6rem"><input type="checkbox" id="st-checkin" ${st?.checkin_enabled === false ? "" : "checked"}><span><strong>Check-in sebelum shift</strong><small>Pekerja menekan Siap kerja atau Perlu evaluasi di kartu Mulai shift, sekaligus mencatat hadir P5M. Matikan bila perusahaan sudah punya absensi toolbox meeting sendiri; kartu tetap menampilkan peringatan dan materi P5M.</small></span></label>
+            <label class="choice" style="margin-bottom:1rem"><input type="checkbox" id="st-phrase" ${st?.phrase_high_only === false ? "" : "checked"}><span><strong>Frasa konfirmasi hanya untuk prioritas Tinggi</strong><small>Pengumuman prioritas Sedang dan Rendah cukup dibuka. Mengurangi beban pekerja mengetik untuk info rutin.</small></span></label>
             <button class="btn" type="submit">Simpan</button>
           </form>
           <div><h2>Tampilan di beranda pekerja</h2><div id="st-preview">${K3.safetyCard(st)}</div></div></div>`;
         $("st-form").addEventListener("submit", async (e) => {
           e.preventDefault();
-          const row = { last_incident_date: $("st-date").value || null, target_days: Math.max(1, parseInt($("st-target").value, 10) || 500), note: $("st-note").value.trim() || null, updated_by: me.id };
+          const row = { last_incident_date: $("st-date").value || null, target_days: Math.max(1, parseInt($("st-target").value, 10) || 500), note: $("st-note").value.trim() || null, updated_by: me.id,
+            checkin_enabled: $("st-checkin").checked, phrase_high_only: $("st-phrase").checked };
           if (row.last_incident_date && new Date(row.last_incident_date) > new Date()) return toast("Tanggal tidak boleh di masa depan.", "error");
           const { error } = await sb.from("safety_settings").update(row).eq("id", 1);
           if (error) return toast(error.message, "error");
-          toast("Rekor keselamatan disimpan."); showSettings();
+          toast("Pengaturan disimpan."); showSettings();
         });
       }
 

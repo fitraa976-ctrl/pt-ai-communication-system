@@ -1,6 +1,6 @@
 // =====================================================
 // Service worker: membuat web bisa dipasang seperti aplikasi
-// dan halaman Darurat, Pustaka B3, Beranda (check-in), serta Lapor Bahaya tetap terbuka tanpa internet.
+// dan halaman Darurat, Pustaka B3, Beranda (check-in), Lapor Bahaya, Inbox, baca pengumuman, serta P5M tetap terbuka tanpa internet.
 //
 // Aturan keamanan:
 // - Hanya file milik situs ini yang disimpan (HTML, CSS, JS, font, gambar).
@@ -10,7 +10,7 @@
 //
 // Setiap rilis: naikkan VERSION supaya semua HP mengambil file terbaru.
 // =====================================================
-const VERSION = "ptai-v8.0.0";
+const VERSION = "ptai-v8.1.0";
 
 const PRECACHE = [
   "./",
@@ -21,6 +21,7 @@ const PRECACHE = [
   "assets/js/config.js",
   "assets/js/app.js",
   "assets/js/k3.js",
+  "assets/js/pengumuman.js",
   "assets/js/vendor/supabase.js",
   "assets/fonts/plus-jakarta-sans-latin-400-normal.woff2",
   "assets/fonts/plus-jakarta-sans-latin-500-normal.woff2",
@@ -34,6 +35,9 @@ const PRECACHE = [
   "pekerja/b3.html",
   "pekerja/beranda.html",
   "pekerja/lapor.html",
+  "pekerja/index.html",
+  "pekerja/baca.html",
+  "pekerja/p5m.html",
 ];
 
 const SCOPE = new URL("./", self.location).pathname;

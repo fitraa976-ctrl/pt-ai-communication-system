@@ -82,6 +82,61 @@
     );
   }
 
+  // ---------- Template pengumuman siap pakai (tema migas) ----------
+  // Isian dalam [KURUNG SIKU] wajib diganti sebelum terbit.
+  const TEMPLATES = [
+    { key: "gas", name: "Safety Alert: kebocoran gas atau H2S", category: "Safety Alert", priority: "HIGH", confirm: "phrase", phrase: "SAYA PAHAM",
+      title: "Waspada kebocoran gas di [AREA]",
+      body: "Detektor gas mendeteksi kebocoran di [LOKASI RINCI], [AREA], pada [TANGGAL DAN JAM].\n\nSampai ada pemberitahuan aman:\n- Masuk area hanya dengan izin dari Control Room\n- Wajib detektor H2S personal, SCBA siaga di lokasi\n- Bila detektor berbunyi: tahan napas, pergi ke arah atas angin, menuju titik kumpul\n\nKetik frasa SAYA PAHAM di bawah sebagai tanda Anda sudah membaca." },
+    { key: "hotwork", name: "Izin kerja panas sedang berlangsung", category: "Izin Kerja", priority: "MEDIUM", confirm: "open",
+      title: "Pekerjaan panas di [AREA] mulai [TANGGAL]",
+      body: "Ada pekerjaan panas (pengelasan/gerinda) di [LOKASI RINCI], [AREA], mulai [TANGGAL] sampai [TANGGAL SELESAI].\n\n- Gas test setiap 2 jam, fire watch wajib di lokasi\n- Jauhkan bahan mudah terbakar dari area kerja\n- Pekerja lain menjaga jarak dan tidak melintas tanpa izin pengawas" },
+    { key: "apd", name: "Pengingat APD lengkap", category: "Pengingat K3", priority: "MEDIUM", confirm: "open",
+      title: "Pengingat: APD lengkap di [AREA]",
+      body: "Masih ditemukan pekerja tanpa APD lengkap di [AREA].\n\nAPD wajib: helm, kacamata, sepatu safety, sarung tangan, pakaian tahan api, dan detektor H2S personal di area sumur, SP, dan tangki.\n\nPengawas area berhak menghentikan pekerjaan bila APD tidak lengkap." },
+    { key: "insiden", name: "Pelajaran dari insiden atau hampir celaka", category: "Safety Alert", priority: "HIGH", confirm: "phrase", phrase: "SUDAH SAYA BACA",
+      title: "Pelajaran dari kejadian di [AREA]",
+      body: "Pada [TANGGAL], terjadi [JENIS KEJADIAN] di [AREA].\n\nApa yang terjadi: [RINGKASAN SINGKAT, TANPA MENYEBUT NAMA]\n\nPenyebab utama: [PENYEBAB]\n\nYang harus dilakukan mulai sekarang:\n- [TINDAKAN 1]\n- [TINDAKAN 2]\n\nKetik frasa SUDAH SAYA BACA di bawah." },
+    { key: "induksi", name: "Induksi K3 pekerja dan kontraktor baru", category: "Pelatihan K3", priority: "HIGH", confirm: "phrase", phrase: "SAYA PATUH",
+      title: "Induksi K3 untuk pekerja baru di [AREA]",
+      body: "Selamat bergabung. Sebelum mulai bekerja, pahami aturan dasar keselamatan berikut:\n- Ikuti P5M di awal shift dan lakukan check-in di aplikasi\n- Pakai APD lengkap dan detektor H2S personal di area lapangan\n- Pekerjaan berisiko hanya dengan izin kerja yang berlaku\n- Kenali titik kumpul area Anda dan arah angin (windsock)\n- Laporkan setiap bahaya lewat menu Lapor Bahaya, boleh tanpa nama\n\nKetik frasa SAYA PATUH di bawah sebagai tanda Anda memahami aturan ini." },
+    { key: "cuaca", name: "Cuaca ekstrem", category: "Safety Alert", priority: "MEDIUM", confirm: "open",
+      title: "Waspada hujan petir dan angin kencang [TANGGAL]",
+      body: "Diperkirakan hujan petir dan angin kencang pada [TANGGAL], sekitar [JAM].\n\n- Hentikan pekerjaan di ketinggian dan pengangkatan crane saat petir atau angin kencang\n- Jauhi atap tangki dan pipe rack\n- Kurangi kecepatan berkendara di jalan lapangan" },
+    { key: "prosedur", name: "Perubahan prosedur kerja", category: "Prosedur K3", priority: "HIGH", confirm: "phrase", phrase: "PROSEDUR BARU",
+      title: "Prosedur baru: [NAMA PROSEDUR]",
+      body: "Mulai [TANGGAL], prosedur [NAMA PROSEDUR] berubah.\n\nYang berubah:\n- [PERUBAHAN 1]\n- [PERUBAHAN 2]\n\nDokumen lengkap ada di lampiran. Ketik frasa PROSEDUR BARU di bawah setelah membaca." },
+    { key: "apel", name: "Simulasi apel darurat", category: "Apel Darurat", priority: "HIGH", confirm: "muster",
+      title: "Simulasi apel darurat: [SKENARIO] di [AREA]",
+      body: "Ini simulasi apel darurat. Hentikan pekerjaan dengan aman, lalu menuju titik kumpul area Anda lewat jalur evakuasi.\n\nSetelah sampai di titik kumpul, tekan tombol Saya sudah di titik kumpul di bawah." },
+  ];
+  const hasPlaceholder = (text) => /\[[A-Z0-9 ,/]+\]/.test(String(text || ""));
+
+  // ---------- Simpanan inbox di HP (untuk dibaca tanpa sinyal) ----------
+  const inboxKey = (uid) => `ptai-offline-inbox-${uid}`;
+  function saveInboxCache(uid, rows) {
+    try { localStorage.setItem(inboxKey(uid), JSON.stringify({ rows, at: new Date().toISOString() })); } catch (_) {}
+  }
+  function loadInboxCache(uid) {
+    try { return JSON.parse(localStorage.getItem(inboxKey(uid)) || "null"); } catch (_) { return null; }
+  }
+  function patchInboxCache(uid, annId, patch) {
+    const c = loadInboxCache(uid);
+    const r = c?.rows?.find((x) => x.announcement_id === annId);
+    if (r) { Object.assign(r, patch); saveInboxCache(uid, c.rows); }
+  }
+  // Tandai baris yang punya kiriman tertunda (dibuka / konfirmasi) di kotak keluar
+  async function applyQueued(uid, rows) {
+    const q = await App.outbox.list(uid);
+    for (const item of q) {
+      const r = rows.find((x) => x.announcement_id === item.payload?.id);
+      if (!r) continue;
+      if (item.kind === "ann-open" || item.kind === "ann-confirm") r.opened_at = r.opened_at || item.created_at;
+      if (item.kind === "ann-confirm") r._queued = item.created_at;
+    }
+    return rows;
+  }
+
   function fileSize(bytes) {
     if (!bytes && bytes !== 0) return "";
     if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -243,6 +298,12 @@
     resolveRecipients,
     fileSize,
     attachmentLinks,
+    saveInboxCache,
+    TEMPLATES,
+    hasPlaceholder,
+    loadInboxCache,
+    patchInboxCache,
+    applyQueued,
     attachmentsHtml,
     expiryText,
   };

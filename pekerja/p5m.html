@@ -33,17 +33,35 @@
   <script>
     (async () => {
       const { sb, esc, fmtDateTime, toast } = App;
-      const me = await App.guard({ roles: ["employee"] });
+      const me = await App.guard({ roles: ["employee"], offline: true });
       if (!me) return;
       App.renderShell(me, "pekerja/p5m.html");
       const $ = (id) => document.getElementById(id);
-      const [m, a] = await Promise.all([
-        sb.from("p5m_modules").select("*").eq("is_active", true).order("created_at", { ascending: false }),
-        sb.from("p5m_attendance").select("module_id, attended_at, method"),
-      ]);
-      if (m.error) { $("list").innerHTML = `<div class="notice error">Materi gagal dimuat. Muat ulang halaman.</div>`; return; }
+      // Materi disimpan di HP supaya bisa dibaca dan ditandai hadir tanpa sinyal
+      const cacheKey = `ptai-offline-p5m-${me.id}`;
+      let offline = me.offline || !navigator.onLine;
+      let m = { data: null, error: null }, a = { data: [] };
+      if (!offline) {
+        [m, a] = await Promise.all([
+          sb.from("p5m_modules").select("*").eq("is_active", true).order("created_at", { ascending: false }),
+          sb.from("p5m_attendance").select("module_id, attended_at, method"),
+        ]);
+        if (m.error && App.isNetworkError(m.error)) offline = true;
+        else if (m.error) { $("list").innerHTML = `<div class="notice error">Materi gagal dimuat. Muat ulang halaman.</div>`; return; }
+        else { try { localStorage.setItem(cacheKey, JSON.stringify({ mods: m.data, att: a.data || [], at: new Date().toISOString() })); } catch (_) {} }
+      }
+      if (offline) {
+        let c = null;
+        try { c = JSON.parse(localStorage.getItem(cacheKey) || "null"); } catch (_) {}
+        if (!c) { $("list").innerHTML = `<div class="notice warn">Materi P5M belum tersimpan di HP. Buka halaman ini sekali saat ada sinyal.</div>`; return; }
+        m = { data: c.mods }; a = { data: c.att };
+        $("stats").insertAdjacentHTML("beforebegin", `<div class="notice warn" role="status">Tidak ada sinyal. Menampilkan materi yang tersimpan di HP. Tanda hadir terkirim otomatis saat ada sinyal.</div>`);
+      }
       const mods = m.data || [];
       const att = new Map((a.data || []).map((x) => [x.module_id, x]));
+      for (const q of await App.outbox.list(me.id)) {
+        if (q.kind === "p5m" && !att.has(q.payload.module_id)) att.set(q.payload.module_id, { module_id: q.payload.module_id, attended_at: q.created_at, method: "mandiri", _queued: true });
+      }
       let playing = null;
 
       function render() {
@@ -54,7 +72,7 @@
         $("list").innerHTML = ordered.length ? ordered.map((x) => {
           const at = att.get(x.id);
           return `<article class="p5m-card" id="m${x.id}">
-            <div class="row"><span class="badge blue">${esc(x.tag || "P5M")}</span><span class="muted small">${x.duration_min} menit</span>${at ? `<span class="badge green">Hadir ${fmtDateTime(at.attended_at)}</span>` : ""}</div>
+            <div class="row"><span class="badge blue">${esc(x.tag || "P5M")}</span><span class="muted small">${x.duration_min} menit</span>${at ? (at._queued ? `<span class="badge yellow">Hadir, menunggu sinyal</span>` : `<span class="badge green">Hadir ${fmtDateTime(at.attended_at)}</span>`) : ""}</div>
             <h3>${esc(x.title)}</h3>
             <p style="margin:0">${esc(x.summary)}</p>
             ${(x.key_points || []).length ? `<strong style="font-size:.95rem">Poin penting</strong><ul>${x.key_points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
@@ -81,7 +99,15 @@
         if (b) {
           b.disabled = true;
           const id = Number(b.dataset.attend);
+          const queue = async () => {
+            await App.outbox.add({ kind: "p5m", owner: me.id, payload: { module_id: id } });
+            att.set(id, { module_id: id, attended_at: new Date().toISOString(), method: "mandiri", _queued: true });
+            toast("Tidak ada sinyal. Tanda hadir disimpan dan terkirim otomatis saat ada sinyal.");
+            render();
+          };
+          if (offline || !navigator.onLine) return queue();
           const { data, error } = await sb.rpc("attend_p5m", { p_module: id });
+          if (error && App.isNetworkError(error)) return queue();
           if (error) { b.disabled = false; return toast(error.message, "error"); }
           att.set(id, { module_id: id, attended_at: data, method: "mandiri" });
           toast("Kehadiran P5M tercatat. Terima kasih.");

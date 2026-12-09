@@ -34,9 +34,14 @@
     <form class="panel" id="form" novalidate>
       <section class="form-section">
         <h2>Isi pengumuman</h2>
+        <div class="field" id="tpl-field">
+          <label for="tpl">Mulai dari template</label>
+          <select id="tpl"><option value="">Tulis sendiri dari awal</option></select>
+          <div class="hint">Template mengisi judul, kategori, prioritas, isi, dan jenis konfirmasi. Ganti semua isian dalam [KURUNG SIKU] sebelum terbit.</div>
+        </div>
         <div class="field">
           <label for="title">Judul</label>
-          <input id="title" type="text" maxlength="200" required placeholder="Contoh: Wajib APD lengkap di Area Produksi B mulai Senin">
+          <input id="title" type="text" maxlength="200" required placeholder="Contoh: Wajib APD lengkap di Stasiun Pengumpul SP-2 mulai Senin">
         </div>
         <div class="field">
           <label for="category">Kategori</label>
@@ -194,12 +199,16 @@
       $("emp-options").innerHTML = employees.filter((e) => e.status === "Aktif")
         .map((e) => `<option value="${esc(e.nik)} — ${esc(e.full_name)}"></option>`).join("");
 
+      // Pengaturan perusahaan: frasa hanya untuk prioritas Tinggi
+      const { data: setg } = await sb.from("safety_settings").select("phrase_high_only").maybeSingle();
+      const phraseHighOnly = setg?.phrase_high_only !== false;
+
       $("title").value = ann?.title || "";
       $("category").value = ann?.category_id || "";
       document.querySelector(`input[name=priority][value=${ann?.priority || "MEDIUM"}]`).checked = true;
       $("body").value = ann?.body || "";
       document.querySelector(`input[name=target_mode][value=${ann?.target_all ? "all" : "group"}]`).checked = true;
-      document.querySelector(`input[name=confirm][value=${ann?.confirm_type || "phrase"}]`).checked = true;
+      document.querySelector(`input[name=confirm][value=${ann?.confirm_type || (phraseHighOnly ? "open" : "phrase")}]`).checked = true;
       $("phrase").value = secret || "";
       if (ann?.expires_at) {
         const dt = new Date(ann.expires_at);
@@ -289,6 +298,46 @@
         }
       }
       document.querySelectorAll("input[name=confirm]").forEach((x) => x.addEventListener("change", syncConfirm));
+
+      // Frasa hanya untuk prioritas Tinggi (bila diatur di Konten K3 > Pengaturan)
+      const phraseRadio = document.querySelector("input[name=confirm][value=phrase]");
+      const phraseHint = document.createElement("small");
+      phraseHint.className = "phrase-rule";
+      phraseRadio.closest("label").querySelector("span").appendChild(phraseHint);
+      function syncPriority(e) {
+        if (published) return;
+        const pr = document.querySelector("input[name=priority]:checked")?.value;
+        const allowed = !phraseHighOnly || pr === "HIGH";
+        phraseRadio.disabled = !allowed;
+        phraseHint.textContent = allowed ? "" : "Hanya untuk prioritas Tinggi (pengaturan perusahaan).";
+        if (!allowed && phraseRadio.checked) document.querySelector("input[name=confirm][value=open]").checked = true;
+        if (allowed && e && pr === "HIGH" && document.querySelector("input[name=confirm][value=open]").checked) phraseRadio.checked = true;
+        syncConfirm();
+      }
+      $("priority").addEventListener("change", syncPriority);
+
+      // Template siap pakai (hanya untuk pengumuman baru)
+      if (published || id) $("tpl-field").classList.add("hidden");
+      $("tpl").innerHTML += Ann.TEMPLATES.map((t) => `<option value="${t.key}">${esc(t.name)}</option>`).join("");
+      $("tpl").addEventListener("change", () => {
+        const t = Ann.TEMPLATES.find((x) => x.key === $("tpl").value);
+        if (!t) return;
+        if (($("title").value.trim() || $("body").value.trim()) && !confirm("Judul dan isi yang sudah ditulis akan diganti dengan template. Lanjutkan?")) {
+          $("tpl").value = "";
+          return;
+        }
+        $("title").value = t.title;
+        $("body").value = t.body;
+        const opt = [...$("category").options].find((o) => o.textContent.trim().toLowerCase() === t.category.toLowerCase());
+        if (opt) $("category").value = opt.value;
+        document.querySelector(`input[name=priority][value=${t.priority}]`).checked = true;
+        document.querySelector(`input[name=confirm][value=${t.confirm}]`).checked = true;
+        $("phrase").value = t.phrase || "";
+        syncPriority();
+        ["title", "body"].forEach((k) => $(k).dispatchEvent(new Event("input", { bubbles: true })));
+        toast("Template dipakai. Ganti isian dalam [KURUNG SIKU].");
+        $("title").focus();
+      });
       $("phrase-insert").addEventListener("click", () => {
         const p = $("phrase").value.trim();
         if (!p) return toast("Isi frasanya dulu.", "error");
@@ -370,6 +419,8 @@
           if (!row.category_id) errs.push("Pilih kategori.");
           if (row.body.length < 10) errs.push("Isi pengumuman terlalu pendek.");
           if (row.confirm_type === "phrase" && phrase.length < 2) errs.push("Isi frasa konfirmasi (minimal 2 karakter).");
+          if (Ann.hasPlaceholder(row.title) || Ann.hasPlaceholder(row.body)) errs.push("Masih ada isian [KURUNG SIKU] dari template. Ganti dengan informasi sebenarnya.");
+          if (!published && phraseHighOnly && row.confirm_type === "phrase" && row.priority !== "HIGH") errs.push("Frasa konfirmasi hanya untuk prioritas Tinggi. Pilih Cukup dibuka, atau ubah prioritas.");
           if (!published && Ann.resolveRecipients(employees, sel).length === 0) errs.push("Belum ada penerima. Pilih semua karyawan atau minimal satu kelompok/orang.");
           if (row.expires_at && new Date(row.expires_at) <= new Date()) errs.push("Tanggal berlaku sampai sudah lewat.");
         }
@@ -538,7 +589,7 @@
       });
 
       renderChips();
-      syncConfirm();
+      syncPriority();
       updateCount();
       renderAttachments();
     })();

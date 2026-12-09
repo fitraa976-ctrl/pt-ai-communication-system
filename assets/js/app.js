@@ -486,6 +486,21 @@
       const { error } = await sb.rpc("shift_checkin", { p_status: item.payload.status, p_at: item.created_at });
       return { error };
     }
+    if (item.kind === "ann-open") {
+      const { error } = await sb.rpc("open_announcement", { p_id: item.payload.id });
+      return { error };
+    }
+    if (item.kind === "ann-confirm") {
+      const { data, error } = await sb.rpc("confirm_announcement", { p_id: item.payload.id, p_phrase: item.payload.phrase ?? null });
+      if (!error && data && data.ok === false) {
+        return { error: { message: "frasa konfirmasi untuk satu pengumuman belum sesuai. Buka pengumuman itu dan ketik ulang frasanya." } };
+      }
+      return { error };
+    }
+    if (item.kind === "p5m") {
+      const { error } = await sb.rpc("attend_p5m", { p_module: item.payload.module_id });
+      return { error };
+    }
     if (item.kind === "hazard") {
       const { data, error } = await sb.rpc("submit_hazard_report", { p: { ...item.payload, reported_at: item.created_at } });
       if (error) return { error };
