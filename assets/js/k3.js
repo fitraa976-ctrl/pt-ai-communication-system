@@ -317,24 +317,70 @@
   }
 
   // ---------- Suara (membacakan materi) ----------
+  // Dibuat tahan banting untuk HP: Chrome Android mengabaikan speak() tepat setelah cancel(),
+  // teks panjang sering gagal bila dikirim sekaligus, dan Android lama menamai suara Indonesia "in_ID".
   let speaking = null;
+  let session = 0;
+  const SPEAK_HELP = "Suara tidak keluar di HP ini. Cek volume media (bukan volume dering), lalu pastikan suara Bahasa Indonesia terpasang: Pengaturan → Bahasa → Output teks ke ucapan → Mesin Google → unduh Bahasa Indonesia.";
   function canSpeak() {
     return "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
   }
+  function pickVoice() {
+    const voices = canSpeak() ? window.speechSynthesis.getVoices() : [];
+    const id = voices.filter((v) => /^(id|in)([-_]|$)/i.test(v.lang || ""));
+    return id.find((v) => v.localService) || id[0] || null;
+  }
+  if (canSpeak()) {
+    // Daftar suara dimuat bertahap di HP; panggil sekali supaya siap saat tombol ditekan.
+    try { window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener?.("voiceschanged", () => window.speechSynthesis.getVoices()); } catch (e) {}
+  }
+  // Pecah per kalimat, maksimal sekitar 200 karakter per bagian.
+  function speechChunks(text) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    const parts = clean.match(/[^.!?;:]+[.!?;:]*/g) || [clean];
+    const out = [];
+    let cur = "";
+    for (const p of parts) {
+      if (cur && (cur + p).length > 200) { out.push(cur.trim()); cur = p; } else cur += p;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out.flatMap((c) => (c.length <= 220 ? [c] : c.match(/.{1,200}(\s|$)/g).map((x) => x.trim()))).filter(Boolean);
+  }
   function speak(text, onEnd) {
     if (!canSpeak()) return false;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "id-ID";
-    u.rate = 0.95;
-    const voice = window.speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith("id"));
-    if (voice) u.voice = voice;
-    u.onend = u.onerror = () => { speaking = null; onEnd && onEnd(); };
-    speaking = u;
-    window.speechSynthesis.speak(u);
+    const synth = window.speechSynthesis;
+    const my = ++session;
+    const list = speechChunks(text);
+    if (!list.length) return false;
+    let started = false, finished = false, guard = null;
+    const done = (fail) => {
+      if (finished || my !== session) return;
+      finished = true; speaking = null; clearTimeout(guard);
+      if (fail) { try { synth.cancel(); } catch (e) {} window.App?.toast ? App.toast(SPEAK_HELP, "error") : alert(SPEAK_HELP); }
+      onEnd && onEnd();
+    };
+    const voice = pickVoice();
+    const go = () => {
+      if (my !== session) return;
+      list.forEach((t, i) => {
+        const u = new SpeechSynthesisUtterance(t);
+        u.lang = "id-ID";
+        u.rate = 0.95;
+        if (voice) u.voice = voice;
+        u.onstart = () => { started = true; };
+        if (i === list.length - 1) u.onend = () => done();
+        u.onerror = (e) => { if (e.error === "interrupted" || e.error === "canceled") return; done(e.error || "error"); };
+        synth.speak(u);
+      });
+      try { synth.resume(); } catch (e) {} // sebagian HP memulai dalam keadaan jeda
+      guard = setTimeout(() => { if (!started && !synth.speaking) done("no-start"); }, 6000);
+    };
+    speaking = my;
+    if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(go, 250); } else go();
     return true;
   }
   function stopSpeaking() {
+    session++;
     if (canSpeak()) window.speechSynthesis.cancel();
     speaking = null;
   }
