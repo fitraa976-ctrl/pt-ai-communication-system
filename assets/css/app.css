@@ -1878,3 +1878,88 @@ main:has(> .home) { max-width: 1240px; container-type: inline-size; }
   .home-side .hl-ring-c b { font-size: 1.3rem; }
   .home-side .hl-bars { height: 72px; }
 }
+
+/* ---------- Notifikasi ke HP ---------- */
+.h-push { order: 0; }
+.push-card {
+  position: relative; display: flex; gap: 0.9rem; align-items: flex-start;
+  margin-bottom: 1rem; padding: 1rem 1.1rem; border-radius: var(--r-lg);
+  background: linear-gradient(120deg, #eef7ff 0%, #f2fbf6 100%);
+  border: 1px solid rgba(31, 90, 166, 0.18);
+}
+.push-ic {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px;
+  background: var(--blue); color: #fff; box-shadow: 0 8px 18px -10px rgba(31, 90, 166, 0.8);
+}
+.push-ic svg { width: 24px; height: 24px; }
+.push-txt { min-width: 0; }
+.push-txt h2 { margin: 0 0 0.2rem; font-size: 1.05rem; }
+.push-txt p { margin: 0; color: var(--steel); font-size: 0.93rem; line-height: 1.5; }
+.push-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.push-x {
+  position: absolute; top: 0.5rem; right: 0.5rem; display: grid; place-items: center; width: 34px; height: 34px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--steel); cursor: pointer;
+}
+.push-x svg { width: 18px; height: 18px; }
+.push-x:hover { background: rgba(23, 32, 42, 0.06); }
+.push-stat {
+  margin: -0.25rem 0 1rem; padding: 0.7rem 0.9rem; border-radius: var(--r-md);
+  background: var(--blue-tint); color: #173f73; font-size: 0.92rem; line-height: 1.5;
+}
+.side-act.is-on { color: #a7f3d0; }
+@media (max-width: 560px) {
+  .push-card { flex-direction: column; gap: 0.6rem; }
+  .push-actions .btn { flex: 1 1 auto; }
+}
+
+/* ---------- Peralatan & inspeksi ---------- */
+.row-actions { display: flex; gap: 0.4rem; flex-wrap: nowrap; justify-content: flex-end; }
+tr.row-muted td { opacity: 0.55; }
+.eq-code { font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.hist-item { border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 12px; padding: 0.7rem 0.85rem; margin-bottom: 0.6rem; }
+.hist-item.temuan { border-left-color: var(--red); background: #fffafb; }
+.hist-item .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.hist-item ul { margin: 0.45rem 0 0; padding-left: 1.2rem; }
+.hist-item p { margin: 0.4rem 0 0; }
+.qr-card.inspect { border-color: var(--blue); }
+.qr-card.inspect .qr-org { color: var(--blue); }
+.qr-big { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
+.qr-place span { color: var(--steel); font-size: 0.9rem; }
+/* Lembar QR peralatan hanya muncul saat dicetak */
+.eq-sheet { display: none; }
+@media print {
+  body.printing-qr main > *:not(#sheet) { display: none !important; }
+  body.printing-qr .eq-sheet { display: grid; }
+}
+
+.eq-head {
+  background: var(--paper); border: 1px solid rgba(23, 32, 42, 0.07); border-radius: var(--r-lg);
+  padding: 1.1rem 1.2rem; margin-bottom: 1rem; box-shadow: 0 10px 30px -24px rgba(16, 36, 28, 0.5);
+}
+.eq-head .row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.eq-head h1 { margin: 0.55rem 0 0.2rem; font-size: 1.55rem; }
+.eq-code-line { margin: 0 0 0.4rem; }
+.ck-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.6rem; }
+.ck-top h2 { margin: 0; font-size: 1.1rem; }
+.ck-list { display: flex; flex-direction: column; gap: 0.55rem; }
+.ck-item {
+  margin: 0; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 12px;
+  display: flex; align-items: center; gap: 0.75rem; justify-content: space-between; transition: border-color 0.15s, background 0.15s;
+}
+.ck-item.is-bad { border-color: rgba(200, 16, 46, 0.45); background: #fff7f8; }
+.ck-item legend { float: left; padding: 0; font-weight: 600; line-height: 1.35; flex: 1 1 auto; }
+.ck-choice { display: flex; gap: 0.35rem; flex: none; }
+.ck-choice label { position: relative; cursor: pointer; }
+.ck-choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.ck-choice span {
+  display: grid; place-items: center; min-width: 4.4rem; min-height: 44px; padding: 0 0.7rem;
+  border: 1.5px solid var(--line); border-radius: 10px; font-weight: 700; color: var(--steel); background: #fff;
+}
+.ck-ok input:checked + span { background: var(--green); border-color: var(--green); color: #fff; }
+.ck-bad input:checked + span { background: var(--red); border-color: var(--red); color: #fff; }
+.ck-choice input:focus-visible + span { outline: 3px solid var(--yellow); outline-offset: 2px; }
+@media (max-width: 480px) {
+  .ck-item { flex-direction: column; align-items: stretch; }
+  .ck-choice label { flex: 1; }
+  .ck-choice span { min-width: 0; }
+}

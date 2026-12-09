@@ -76,7 +76,7 @@
         const label = `${MONTHS[m - 1]} ${y}`;
         $("report").innerHTML = `<div class="loading">Menyusun laporan ${label}…</div>`;
 
-        const [hz, ann, emp, prof, att, mods, ci, st, con] = await Promise.all([
+        const [hz, ann, emp, prof, att, mods, ci, st, con, eqs, ins] = await Promise.all([
           sb.from("hazard_reports").select("id, code, title, category, severity, status, created_at, closed_at, areas(name)").gte("created_at", start).lt("created_at", end).order("created_at"),
           sb.from("announcements").select("id, title, priority, confirm_type, published_at").neq("status", "draft").gte("published_at", start).lt("published_at", end),
           sb.from("employees").select("id, status, contractor_id, areas(name)"),
@@ -86,6 +86,8 @@
           sb.from("shift_checkins").select("employee_id, status, area_id, handled_at, shift_date, areas(name)").gte("shift_date", d0).lt("shift_date", d1),
           sb.from("safety_settings").select("*").maybeSingle(),
           sb.from("contractors").select("id, name"),
+          sb.from("equipment").select("id, kind, is_active, interval_days, last_inspected_at, last_result"),
+          sb.from("equipment_inspections").select("equipment_id, result").gte("inspected_at", start).lt("inspected_at", end),
         ]);
         const err = [hz, ann, emp, prof, att, mods, ci, con].find((x) => x.error);
         if (err) { $("report").innerHTML = `<div class="notice error">Data gagal dimuat: ${esc(err.error.message)}</div>`; return; }
@@ -150,7 +152,17 @@
         }
         const activeEmp = (emp.data || []).filter((e) => e.status === "Aktif").length;
 
-        report = { label, reps, closed, fixHours, openHigh, byCat, byArea, anns, readPct, byCompany, musters, attRows, byModule, p5mPeople, cis, evals, byCiArea, ciDays, lti, activeEmp, normal };
+        // Inspeksi peralatan
+        const eqList = (eqs.data || []).filter((e) => e.is_active);
+        const insRows = ins.data || [];
+        const byKind = Object.entries(K3.EQUIP_KIND).map(([k, v]) => {
+          const ids = new Set(eqList.filter((e) => e.kind === k).map((e) => e.id));
+          const rows = insRows.filter((x) => ids.has(x.equipment_id));
+          return { name: v.label, active: ids.size, checked: new Set(rows.map((x) => x.equipment_id)).size, n: rows.length, bad: rows.filter((x) => x.result === "temuan").length };
+        }).filter((x) => x.active || x.n);
+        const eqLate = eqList.filter((e) => ["lewat", "temuan"].includes(K3.equipStatus(e))).length;
+        const insp = { n: insRows.length, bad: insRows.filter((x) => x.result === "temuan").length, byKind, late: eqLate, active: eqList.length };
+        report = { insp, label, reps, closed, fixHours, openHigh, byCat, byArea, anns, readPct, byCompany, musters, attRows, byModule, p5mPeople, cis, evals, byCiArea, ciDays, lti, activeEmp, normal };
         render();
       }
 
@@ -168,12 +180,14 @@
         if (r.reps.length) highlights.push(`${r.reps.length} laporan bahaya dari pekerja, ${r.reps.filter((x) => x.category === "nearmiss").length} di antaranya hampir celaka.`);
         if (r.normal.length) highlights.push(`Kepatuhan baca pengumuman ${r.readPct}% dari ${r.normal.length} penerimaan.`);
         if (r.attRows.length) highlights.push(`${r.attRows.length} kehadiran P5M dari ${r.p5mPeople} pekerja.`);
+        if (r.insp.n) highlights.push(`${r.insp.n} inspeksi peralatan keselamatan, ${r.insp.bad} dengan temuan.`);
         if (r.cis.length) highlights.push(`${r.cis.length} check-in shift dalam ${r.ciDays} hari; ${r.evals.length} memilih Perlu evaluasi, ${r.evals.filter((c) => c.handled_at).length} sudah ditemui.`);
         const attention = [];
         if (r.openHigh.length) attention.push(`${r.openHigh.length} laporan risiko tinggi dari bulan ini masih terbuka.`);
         const lowCo = r.byCompany.filter((x) => x.total >= 3 && pct(x.done, x.total) < 80);
         if (lowCo.length) attention.push(`Kepatuhan baca di bawah 80%: ${lowCo.map((x) => `${x.name} (${pct(x.done, x.total)}%)`).join(", ")}.`);
         const unhandled = r.evals.filter((c) => !c.handled_at).length;
+        if (r.insp.late) attention.push(`${r.insp.late} dari ${r.insp.active} peralatan keselamatan lewat jadwal inspeksi atau menunggu perbaikan (per hari ini).`);
         if (unhandled) attention.push(`${unhandled} check-in Perlu evaluasi belum ditandai sudah ditemui.`);
 
         $("report").innerHTML = `
@@ -201,6 +215,7 @@
           <section class="report-sec"><h3>Kepatuhan baca pengumuman per perusahaan</h3>${table(["Perusahaan", "Penerimaan", "Selesai", "Kepatuhan"], r.byCompany.map((x) => [esc(x.name), x.total, x.done, `${pct(x.done, x.total)}%`]))}</section>
           <section class="report-sec"><h3>Kehadiran P5M per materi</h3>${table(["Materi", "Kehadiran"], r.byModule.map((x) => [esc(x.name), x.n]))}</section>
           <section class="report-sec"><h3>Check-in shift per area</h3>${table(["Area", "Check-in", "Perlu evaluasi"], r.byCiArea.map((x) => [esc(x.name), x.n, x.ev]))}</section>
+          <section class="report-sec"><h3>Inspeksi peralatan keselamatan</h3>${table(["Jenis", "Peralatan aktif", "Diperiksa", "Inspeksi", "Temuan"], r.insp.byKind.map((x) => [esc(x.name), x.active, `${x.checked} (${pct(x.checked, x.active)}%)`, x.n, x.bad]))}</section>
           <section class="report-sec"><h3>Apel darurat</h3>${table(["Apel", "Waktu", "Hadir"], r.musters.map((x) => [esc(x.title), fmtDateTime(x.at), `${x.done} dari ${x.total} (${pct(x.done, x.total)}%)`]))}</section>
           <p class="small muted report-foot">Laporan ini ringkasan dari data Portal K3 dan melengkapi, bukan menggantikan, laporan K3 resmi perusahaan.</p>`;
       }
@@ -221,6 +236,7 @@
               { k: "Median waktu perbaikan", v: days(median(r.fixHours)) }, { k: "Risiko tinggi masih terbuka", v: r.openHigh.length },
               { k: "Pengumuman terbit", v: r.anns.length }, { k: "Kepatuhan baca pengumuman", v: `${r.readPct}%` },
               { k: "Kehadiran P5M", v: r.attRows.length }, { k: "Pekerja yang ikut P5M", v: r.p5mPeople },
+              { k: "Inspeksi peralatan", v: r.insp.n }, { k: "Inspeksi dengan temuan", v: r.insp.bad },
               { k: "Check-in shift", v: r.cis.length }, { k: "Perlu evaluasi", v: r.evals.length }, { k: "Apel darurat / simulasi", v: r.musters.length },
             ]),
             sheet("Laporan bahaya", `Laporan bahaya ${r.label}`, [
@@ -232,6 +248,7 @@
               r.byCompany.map((x) => ({ name: x.name, total: x.total, done: x.done, p: x.total ? x.done / x.total : 0 }))),
             sheet("P5M", `Kehadiran P5M ${r.label}`, [{ header: "Materi", key: "name", width: 50 }, { header: "Kehadiran", key: "n", width: 12 }], r.byModule),
             sheet("Check-in", `Check-in shift per area ${r.label}`, [{ header: "Area", key: "name", width: 34 }, { header: "Check-in", key: "n", width: 12 }, { header: "Perlu evaluasi", key: "ev", width: 16 }], r.byCiArea),
+            sheet("Inspeksi", `Inspeksi peralatan per jenis ${r.label}`, [{ header: "Jenis", key: "name", width: 24 }, { header: "Peralatan aktif", key: "active", width: 16 }, { header: "Diperiksa", key: "checked", width: 12 }, { header: "Inspeksi", key: "n", width: 12 }, { header: "Temuan", key: "bad", width: 12 }], r.insp.byKind),
           ]);
         } catch (e) { toast(`Ekspor gagal: ${e.message}`, "error"); }
         btn.disabled = false; btn.textContent = "Ekspor Excel";

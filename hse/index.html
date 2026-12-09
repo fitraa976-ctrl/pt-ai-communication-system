@@ -28,8 +28,10 @@
       </div>
     </div>
 
+    <div data-push-card="hse" class="hidden"></div>
     <div id="highlights"><div class="hl-skel" aria-hidden="true"></div></div>
     <div class="stats" id="stats"><div class="loading">Memuat…</div></div>
+    <p class="push-stat hidden" id="push-stat"></p>
     <section class="panel" id="ci-panel" style="margin-bottom:1rem">
       <div class="page-head" style="margin-bottom:.5rem"><div><h2 style="margin:0">Check-in shift hari ini</h2><p class="muted small" id="ci-sub" style="margin:.2rem 0 0"></p></div></div>
       <div id="ci-eval"></div>
@@ -90,6 +92,14 @@
       if (!me) return;
       App.renderShell(me, "hse/index.html");
       document.getElementById("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
+      // Berapa pekerja yang sudah bisa menerima notifikasi di HP
+      sb.rpc("push_stats").then(({ data }) => {
+        if (!data || !data.workers) return;
+        const el = document.getElementById("push-stat");
+        const left = data.workers - data.workers_on;
+        el.innerHTML = `<b>Notifikasi HP aktif di ${data.workers_on} dari ${data.workers} pekerja.</b> ${left > 0 ? `${left} pekerja belum menerima pengumuman penting secara langsung; minta mereka menekan <b>Aktifkan notifikasi</b> di Beranda saat briefing.` : "Semua pekerja sudah bisa menerima pengumuman penting secara langsung."}`;
+        el.classList.remove("hidden");
+      });
 
       const since = new Date(); since.setMonth(since.getMonth() - 5, 1); since.setHours(0, 0, 0, 0);
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
@@ -141,6 +151,8 @@
       ]);
       K3.initCarousel(hlBox.querySelector(".hl"));
 
+      const eqRes = await sb.from("equipment").select("kind, is_active, interval_days, last_inspected_at, last_result").eq("is_active", true);
+      const eqLate = (eqRes.data || []).filter((e) => e.is_active !== false && ["lewat", "temuan"].includes(K3.equipStatus(e))).length;
       document.getElementById("stats").innerHTML = `
         <div class="stat ${hzOpen.filter((r) => r.status === "baru").length ? "warn" : ""}"><b>${hzOpen.filter((r) => r.status === "baru").length}</b><span>Laporan bahaya baru</span></div>
         <div class="stat ${hzOpen.some((r) => r.severity === "HIGH") ? "bad" : ""}"><b>${hzOpen.filter((r) => r.severity === "HIGH").length}</b><span>Bahaya risiko tinggi terbuka</span></div>
@@ -149,7 +161,8 @@
         <div class="stat ${highOpen ? "bad" : ""}"><b>${highOpen}</b><span>Prioritas tinggi belum tuntas</span></div>
         <div class="stat"><b>${active.length}</b><span>Karyawan aktif</span></div>
         <div class="stat"><b>${workerAccounts}</b><span>Akun pekerja aktif</span></div>
-        <div class="stat warn"><b>${noAccount}</b><span>Karyawan aktif belum punya akun</span></div>`;
+        <div class="stat warn"><b>${noAccount}</b><span>Karyawan aktif belum punya akun</span></div>
+        <a class="stat ${eqLate ? "warn" : ""}" href="peralatan.html" id="stat-eq"><b>${eqLate}</b><span>Peralatan lewat jadwal atau perlu perbaikan</span></a>`;
 
       const prioOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
       const top = activeAnn.slice().sort((a, b) => prioOrder[a.priority] - prioOrder[b.priority]).slice(0, 6);

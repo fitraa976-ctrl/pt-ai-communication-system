@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Inspeksi Peralatan — PT AI Energi Nusantara</title>
+  <meta name="theme-color" content="#0f172a">
+  <!-- pwa+keamanan -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Portal K3">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- /pwa+keamanan -->
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div id="box" aria-live="polite"><div class="loading">Memuat peralatan…</div></div>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDate, fmtDateTime, toast } = App;
+      const me = await App.guard({ roles: ["employee", "hse"], offline: true });
+      if (!me) return;
+      App.renderShell(me, me.role === "hse" ? "hse/peralatan.html" : "pekerja/beranda.html");
+      const $ = (id) => document.getElementById(id);
+      const qp = new URLSearchParams(location.search);
+      const code = (qp.get("kode") || "").trim().toUpperCase().slice(0, 30);
+      const kindHint = K3.EQUIP_KIND[qp.get("jenis")] ? qp.get("jenis") : "lainnya";
+      const home = me.role === "hse" ? "../hse/peralatan.html" : "beranda.html";
+      const CHECK = `<svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#059669"/><path d="m7 12.5 3.2 3.2L17.5 8.5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      const WARN = `<svg width="64" height="64" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d97706"/><path d="M12 6.5v7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.4" fill="#fff"/></svg>`;
+      const done = (icon, title, text, tone) => {
+        $("box").innerHTML = `<section class="muster-scan ${tone}">${icon}<h1>${title}</h1><p>${text}</p></section>
+          <p style="margin-top:1rem"><a class="btn secondary" href="${home}">${me.role === "hse" ? "Ke daftar peralatan" : "Ke Beranda"}</a></p>`;
+      };
+      if (!/^[A-Z0-9][A-Z0-9-]{1,29}$/.test(code)) { done(WARN, "QR tidak dikenali", "Kode peralatan pada QR tidak valid. Laporkan ke tim HSE supaya QR dicetak ulang.", "warn"); return; }
+
+      // Data peralatan: dari server, atau simpanan HP bila tanpa sinyal
+      let eq = null, offline = me.offline || !navigator.onLine;
+      if (!offline) {
+        const { data, error } = await sb.from("equipment").select("id, code, name, kind, location, interval_days, is_active, last_inspected_at, last_result, areas(name)").eq("code", code).maybeSingle();
+        if (error && App.isNetworkError(error)) offline = true;
+        else if (!data || !data.is_active) { done(WARN, "Peralatan tidak terdaftar", `Kode ${esc(code)} tidak ada di daftar peralatan aktif. Laporkan ke tim HSE.`, "warn"); return; }
+        else { eq = data; K3.saveOffline("equip-" + code, data); }
+      }
+      if (!eq) eq = K3.loadOffline("equip-" + code)?.data || { code, name: K3.EQUIP_KIND[kindHint].label + " " + code, kind: kindHint };
+      const items = K3.INSPECT_ITEMS[eq.kind] || K3.INSPECT_ITEMS.lainnya;
+      const st = eq.interval_days ? K3.equipStatus(eq) : null;
+
+      $("box").innerHTML = `
+        <section class="eq-head">
+          <div class="row"><span class="badge blue">${esc(K3.EQUIP_KIND[eq.kind]?.label || "Peralatan")}</span>${st ? K3.badge(K3.EQUIP_STATUS, st) : ""}</div>
+          <h1>${esc(eq.name)}</h1>
+          <p class="eq-code-line"><b>${esc(eq.code)}</b>${eq.areas?.name ? `, ${esc(eq.areas.name)}` : ""}${eq.location ? `, ${esc(eq.location)}` : ""}</p>
+          ${eq.last_inspected_at ? `<p class="muted small">Terakhir diperiksa ${fmtDate(eq.last_inspected_at)} (${eq.last_result === "temuan" ? "ada temuan" : "baik"}). Diperiksa ${eq.interval_days} hari sekali.</p>` : eq.interval_days ? `<p class="muted small">Belum pernah diperiksa lewat aplikasi.</p>` : ""}
+          ${offline ? `<div class="notice warn small">Tanpa sinyal. Hasil disimpan di HP dan terkirim otomatis saat ada sinyal.</div>` : ""}
+        </section>
+        <form id="form" class="panel" novalidate>
+          <div class="ck-top"><h2>Daftar periksa</h2><button class="btn small secondary" type="button" id="all-ok">Semua baik</button></div>
+          <div class="ck-list">${items.map((t, i) => `<fieldset class="ck-item" data-i="${i}">
+            <legend>${esc(t)}</legend>
+            <div class="ck-choice">
+              <label class="ck-ok"><input type="radio" name="i${i}" value="1"><span>Baik</span></label>
+              <label class="ck-bad"><input type="radio" name="i${i}" value="0"><span>Tidak</span></label>
+            </div></fieldset>`).join("")}</div>
+          <div class="field" style="margin-top:1rem"><label for="notes">Catatan <span class="muted small" id="notes-req">(opsional)</span></label>
+            <textarea id="notes" rows="3" maxlength="500" placeholder="Wajib diisi bila ada butir Tidak. Contoh: segel putus, jarum di area merah."></textarea></div>
+          <div id="msg" class="notice error hidden" role="alert"></div>
+          <button class="btn block" type="submit" id="save">Simpan hasil inspeksi</button>
+        </form>`;
+
+      const answers = () => items.map((t, i) => { const v = document.querySelector(`input[name=i${i}]:checked`)?.value; return v == null ? null : { label: t, ok: v === "1" }; });
+      const sync = () => {
+        $("msg").classList.add("hidden");
+        const anyBad = answers().some((a) => a && !a.ok);
+        $("notes-req").textContent = anyBad ? "(wajib, ada temuan)" : "(opsional)";
+        document.querySelectorAll(".ck-item").forEach((f) => f.classList.toggle("is-bad", document.querySelector(`input[name=i${f.dataset.i}]:checked`)?.value === "0"));
+      };
+      $("form").addEventListener("change", sync);
+      $("all-ok").addEventListener("click", () => { items.forEach((_, i) => { document.querySelector(`input[name=i${i}][value="1"]`).checked = true; }); sync(); });
+
+      $("form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const err = (m, el) => { $("msg").textContent = m; $("msg").classList.remove("hidden"); el?.scrollIntoView({ behavior: "smooth", block: "center" }); };
+        const a = answers();
+        const miss = a.findIndex((x) => x === null);
+        if (miss >= 0) return err(`Isi semua butir. Belum dijawab: ${items[miss]}.`, document.querySelector(`.ck-item[data-i="${miss}"]`));
+        const notes = $("notes").value.trim();
+        const bad = a.filter((x) => !x.ok);
+        if (bad.length && notes.length < 3) { $("notes").focus(); return err("Ada butir Tidak. Tulis catatan singkat tentang kondisinya."); }
+        $("msg").classList.add("hidden");
+        $("save").disabled = true;
+        const payload = { code, items: a, notes };
+        const queue = async () => {
+          await App.outbox.add({ kind: "inspection", owner: me.id, payload });
+          done(WARN, "Tersimpan di HP", `Hasil inspeksi ${esc(code)} disimpan dan terkirim otomatis saat ada sinyal.${bad.length ? " Temuan akan diteruskan ke tim HSE sebagai laporan bahaya." : ""}`, "warn");
+        };
+        if (offline || !navigator.onLine) return queue();
+        const { data, error } = await sb.rpc("submit_inspection", { p_code: code, p_items: a, p_notes: notes || null, p_at: null });
+        if (error && App.isNetworkError(error)) return queue();
+        if (error) { $("save").disabled = false; return err(error.message); }
+        const next = new Date(Date.now() + (eq.interval_days || 30) * 86400000);
+        if (data.result === "temuan") done(WARN, "Temuan tercatat", `Terima kasih. Temuan sudah dikirim ke tim HSE sebagai laporan bahaya <b>${esc(data.hazard_code || "")}</b>. ${me.role === "employee" ? "Pantau perkembangannya di Lapor Bahaya, Laporan saya." : ""}`, "warn");
+        else done(CHECK, "Inspeksi tercatat", `${esc(eq.name)} (${esc(code)}) dalam kondisi baik. Jadwal berikutnya sekitar ${fmtDate(next)}.`, "ok");
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -52,12 +52,17 @@
     });
   }
 
+  // Menerima tanggal saja (2026-12-10), waktu lengkap (ISO), atau objek Date
   function fmtDate(value) {
     if (!value) return "–";
-    return new Date(value + "T00:00:00").toLocaleDateString("id-ID", {
+    const dateOnly = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const d = value instanceof Date ? value : new Date(dateOnly ? value + "T00:00:00" : value);
+    if (isNaN(d)) return "–";
+    return d.toLocaleDateString("id-ID", {
       day: "numeric",
       month: "long",
       year: "numeric",
+      ...(dateOnly ? {} : { timeZone: "Asia/Jakarta" }),
     });
   }
 
@@ -126,6 +131,8 @@
     const pending = uid ? await outbox.count(uid) : 0;
     if (pending && !window.confirm(`Masih ada ${pending} kiriman yang menunggu sinyal (laporan bahaya atau check-in). Jika keluar sekarang, kiriman itu dihapus dari HP ini. Tetap keluar?`)) return;
     if (uid) await outbox.clear(uid);
+    try { if (navigator.onLine) await withTimeout(disablePush(), 6000); } catch (_) {}
+    try { localStorage.removeItem("ptai-push-owner"); } catch (_) {}
     const { error } = await sb.auth.signOut();
     if (error) await sb.auth.signOut({ scope: "local" }); // tetap keluar walau offline
     try {
@@ -193,6 +200,7 @@
       { href: "hse/bahaya.html", label: "Laporan Bahaya", hazardBadge: true, icon: "alert" },
       { href: "hse/p5m.html", label: "P5M", icon: "book" },
       { href: "hse/konten.html", label: "Konten K3", icon: "layers" },
+      { href: "hse/peralatan.html", label: "Peralatan", icon: "extinguisher" },
       { href: "hse/laporan.html", label: "Laporan", icon: "chart" },
       { href: "hse/karyawan.html", label: "Data Karyawan", icon: "users" },
       { href: "hse/master.html", label: "Master Data", icon: "database" },
@@ -230,6 +238,9 @@
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     collapse: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M9.5 4v16"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    extinguisher: '<path d="M9 8h6v12a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V8Z"/><path d="M10.5 8V5.5h3V8M13.5 5.5 17 4M15 5h3.5"/><path d="M9 13h6"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    bellOn: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/><path d="M3 7.5a9 9 0 0 1 2.5-4M21 7.5a9 9 0 0 0-2.5-4"/>',
   };
   const icon = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ""}</svg>`;
 
@@ -262,6 +273,7 @@
                 <strong>${esc(profile.full_name)}</strong><br>
                 <span class="muted small">NIK ${esc(profile.nik)}, ${esc(roleLabel)}</span>
               </div>
+              <button role="menuitem" type="button" class="hidden" data-push-toggle>Aktifkan notifikasi</button>
               <button role="menuitem" type="button" class="hidden" data-install>Pasang aplikasi di HP</button>
               <a role="menuitem" href="${root()}ganti-password.html">Ganti password</a>
               <button role="menuitem" type="button" data-logout>Keluar</button>
@@ -294,6 +306,7 @@
           <span class="avatar" aria-hidden="true">${esc(firstName.charAt(0).toUpperCase())}</span>
           <span class="who"><b>${esc(profile.full_name)}</b><small>${esc(roleLabel)}, NIK ${esc(profile.nik)}</small></span>
         </div>
+        <button class="side-act hidden" type="button" data-push-toggle title="Notifikasi"><span class="side-ic">${icon("bell")}</span><span class="lbl">Aktifkan notifikasi</span></button>
         <button class="side-act hidden" type="button" data-install title="Pasang aplikasi di HP"><span class="side-ic">${icon("download")}</span><span class="lbl">Pasang aplikasi di HP</span></button>
         <a class="side-act" href="${root()}ganti-password.html" title="Ganti password"><span class="side-ic">${icon("lock")}</span><span class="lbl">Ganti password</span></a>
         <button class="side-act" type="button" data-logout title="Keluar"><span class="side-ic">${icon("logout")}</span><span class="lbl">Keluar</span></button>
@@ -380,12 +393,146 @@
       document.body.classList.add("has-bottom-nav");
     }
     document.querySelectorAll("[data-install]").forEach((b) => b.addEventListener("click", promptInstall));
+    document.querySelectorAll("[data-push-toggle]").forEach((b) => b.addEventListener("click", togglePush));
     updateInstallUI();
+    updatePushUI();
+    if (!profile.offline) syncPush(profile.id);
     outboxUser = profile.id;
     if (profile.offline) return; // badge butuh internet; halaman menampilkan pesan offline sendiri
     flushOutbox();
     if (profile.role === "employee") refreshInboxBadge();
     if (profile.role === "hse") refreshHazardBadge();
+  }
+
+  // ---------- Notifikasi ke HP (Web Push) ----------
+  const PUSH_DENIED_HELP = "Notifikasi diblokir untuk web ini. Buka pengaturan situs di browser (ikon gembok di samping alamat) atau Info aplikasi Portal K3 di pengaturan HP, lalu izinkan Notifikasi.";
+  const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const pushNeedsInstall = () => isIOS() && !isStandalone(); // iPhone: notifikasi hanya untuk aplikasi di Layar Utama
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+  function b64uToBytes(s) {
+    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+    return Uint8Array.from(b, (c) => c.charCodeAt(0));
+  }
+  async function pushRegistration() {
+    if (!pushSupported()) return null;
+    return withTimeout(navigator.serviceWorker.ready, 4000);
+  }
+  async function currentPushSub() {
+    const reg = await pushRegistration();
+    return reg ? reg.pushManager.getSubscription().catch(() => null) : null;
+  }
+  let pushOn = false;
+  // "on" | "off" | "denied" | "install" (iPhone, belum dipasang) | "unsupported"
+  async function pushState() {
+    if (pushNeedsInstall()) return "install";
+    if (!pushSupported()) return "unsupported";
+    if (Notification.permission === "denied") return "denied";
+    return Notification.permission === "granted" && (await currentPushSub()) ? "on" : "off";
+  }
+  async function saveSub(sub) {
+    const j = sub.toJSON();
+    const { error } = await sb.rpc("save_push_subscription", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_ua: navigator.userAgent.slice(0, 300) });
+    if (error) throw new Error(error.message);
+  }
+  async function enablePush() {
+    if (pushNeedsInstall()) throw new Error("Di iPhone, notifikasi hanya bisa untuk aplikasi yang sudah dipasang: buka di Safari, ketuk Bagikan, lalu Tambah ke Layar Utama. Buka dari ikon itu, lalu aktifkan notifikasi.");
+    if (!pushSupported()) throw new Error("Browser ini belum mendukung notifikasi. Gunakan Google Chrome terbaru.");
+    const perm = await Notification.requestPermission();
+    if (perm === "denied") throw new Error(PUSH_DENIED_HELP);
+    if (perm !== "granted") throw new Error("Izin notifikasi belum diberikan.");
+    const reg = await pushRegistration();
+    if (!reg) throw new Error("Aplikasi belum siap. Muat ulang halaman, lalu coba lagi.");
+    const key = b64uToBytes(cfg.pushPublicKey);
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && sub.options?.applicationServerKey) {
+      const old = new Uint8Array(sub.options.applicationServerKey);
+      if (old.length !== key.length || old.some((v, i) => v !== key[i])) { await sub.unsubscribe(); sub = null; }
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    await saveSub(sub);
+    try { localStorage.setItem("ptai-push-sync", String(Date.now())); } catch (_) {}
+    sb.functions.invoke("push", { body: { type: "test" } }).catch(() => {}); // notifikasi uji
+    return true;
+  }
+  async function disablePush() {
+    const sub = await currentPushSub();
+    if (sub) {
+      await withTimeout(sb.rpc("remove_push_subscription", { p_endpoint: sub.endpoint }), 5000);
+      await sub.unsubscribe().catch(() => {});
+    }
+  }
+  // Setiap membuka aplikasi: pastikan langganan HP ini tercatat untuk akun yang sedang login (sekali sehari)
+  async function syncPush(uid) {
+    try {
+      if (!pushSupported() || Notification.permission !== "granted") return;
+      const sub = await currentPushSub();
+      if (!sub) return;
+      const last = Number(localStorage.getItem("ptai-push-sync") || 0);
+      const owner = localStorage.getItem("ptai-push-owner");
+      if (owner === uid && Date.now() - last < 86400000) return;
+      await saveSub(sub);
+      localStorage.setItem("ptai-push-sync", String(Date.now()));
+      localStorage.setItem("ptai-push-owner", uid || "");
+    } catch (_) {}
+  }
+  async function updatePushUI() {
+    const st = await pushState();
+    pushOn = st === "on";
+    document.querySelectorAll("[data-push-toggle]").forEach((b) => {
+      b.classList.toggle("hidden", st === "unsupported");
+      const lbl = b.querySelector(".lbl") || b;
+      lbl.textContent = st === "on" ? "Notifikasi aktif" : "Aktifkan notifikasi";
+      const ic = b.querySelector(".side-ic");
+      if (ic) ic.innerHTML = icon(st === "on" ? "bellOn" : "bell");
+      b.classList.toggle("is-on", st === "on");
+    });
+    document.querySelectorAll("[data-push-card]").forEach((el) => renderPushCard(el, st));
+    return st;
+  }
+  async function togglePush(e) {
+    const btn = e?.currentTarget;
+    if (btn) btn.disabled = true;
+    try {
+      if (pushOn) {
+        if (!window.confirm("Matikan notifikasi di HP ini? Pengumuman penting dan apel darurat tidak akan muncul di layar HP.")) return;
+        await disablePush();
+        toast("Notifikasi dimatikan di HP ini.");
+      } else {
+        await enablePush();
+        toast("Notifikasi aktif. Sebentar lagi muncul notifikasi uji di HP ini.");
+      }
+    } catch (err) {
+      toast(err.message, "error", 12000);
+    } finally {
+      if (btn) btn.disabled = false;
+      updatePushUI();
+    }
+  }
+  // Kartu ajakan di Beranda pekerja dan Dashboard HSE
+  function renderPushCard(el, st) {
+    let snooze = 0;
+    try { snooze = Number(localStorage.getItem("ptai-push-snooze") || 0); } catch (_) {}
+    if (st === "on" || st === "unsupported" || Date.now() < snooze) { el.innerHTML = ""; el.classList.add("hidden"); return; }
+    const forHse = el.dataset.pushCard === "hse";
+    const why = forHse
+      ? "Laporan bahaya risiko tinggi dan ringkasan pagi langsung muncul di HP Anda."
+      : "Pengumuman penting dan apel darurat langsung muncul di layar HP, walau aplikasi sedang tertutup.";
+    const body = st === "denied"
+      ? `<p>${esc(PUSH_DENIED_HELP)}</p>`
+      : st === "install"
+        ? `<p>${why} Di iPhone, pasang dulu aplikasinya: buka di Safari, ketuk Bagikan, lalu <b>Tambah ke Layar Utama</b>. Buka dari ikon itu, lalu aktifkan notifikasi.</p>`
+        : `<p>${why}</p><div class="push-actions"><button class="btn" type="button" data-push-on>Aktifkan notifikasi</button><button class="btn secondary" type="button" data-push-later>Nanti saja</button></div>`;
+    el.classList.remove("hidden");
+    el.innerHTML = `<section class="push-card" aria-labelledby="push-card-title">
+      <span class="push-ic" aria-hidden="true">${icon("bellOn")}</span>
+      <div class="push-txt"><h2 id="push-card-title">Nyalakan notifikasi di HP ini</h2>${body}</div>
+      ${st === "off" ? "" : `<button class="push-x" type="button" data-push-later aria-label="Tutup">${icon("close")}</button>`}
+    </section>`;
+    el.querySelector("[data-push-on]")?.addEventListener("click", togglePush);
+    el.querySelectorAll("[data-push-later]").forEach((b) => b.addEventListener("click", () => {
+      try { localStorage.setItem("ptai-push-snooze", String(Date.now() + 7 * 86400000)); } catch (_) {}
+      el.innerHTML = ""; el.classList.add("hidden");
+    }));
   }
 
   // ---------- Pasang sebagai aplikasi (PWA) ----------
@@ -595,6 +742,10 @@
       }
       return { error };
     }
+    if (item.kind === "inspection") {
+      const { data, error } = await sb.rpc("submit_inspection", { p_code: item.payload.code, p_items: item.payload.items, p_notes: item.payload.notes || null, p_at: item.created_at });
+      return { data, error };
+    }
     if (item.kind === "p5m") {
       const { error } = await sb.rpc("attend_p5m", { p_module: item.payload.module_id });
       return { error };
@@ -639,6 +790,9 @@
     flushOutbox,
     canInstall,
     promptInstall,
+    pushState,
+    updatePushUI,
+    enablePush,
     cachedProfile,
     isNetworkError,
     refreshHazardBadge,

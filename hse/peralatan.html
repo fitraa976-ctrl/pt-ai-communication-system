@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Peralatan — PT AI Energi Nusantara</title>
+  <meta name="theme-color" content="#0f172a">
+  <!-- pwa+keamanan -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="icon" href="../assets/img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../assets/img/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Portal K3">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- /pwa+keamanan -->
+  <link rel="stylesheet" href="../assets/css/app.css">
+</head>
+<body data-root="../">
+  <main>
+    <div class="page-head">
+      <div><h1>Peralatan keselamatan</h1><p>Jadwal dan hasil inspeksi APAR, safety shower, eyewash, detektor gas, SCBA, dan hydrant. Petugas memindai QR di peralatan untuk mencatat inspeksi; temuan otomatis menjadi laporan bahaya.</p></div>
+      <div class="actions">
+        <button class="btn" type="button" id="btn-add">Tambah peralatan</button>
+        <button class="btn secondary" type="button" id="btn-qr">Cetak QR</button>
+        <button class="btn secondary" type="button" id="btn-xlsx">Ekspor Excel</button>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="panel flush-mobile">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="Cari kode, nama, atau lokasi" aria-label="Cari peralatan">
+        <select id="f-status" aria-label="Saring status"><option value="">Semua status</option><option value="temuan">Perlu perbaikan</option><option value="lewat">Lewat jadwal</option><option value="segera">Segera diperiksa</option><option value="baik">Baik</option></select>
+        <select id="f-kind" aria-label="Saring jenis"><option value="">Semua jenis</option></select>
+        <select id="f-area" aria-label="Saring area"><option value="">Semua area</option></select>
+        <label class="check-row small"><input type="checkbox" id="f-inactive"> Tampilkan nonaktif</label>
+      </div>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th>Peralatan</th><th>Area</th><th>Terakhir diperiksa</th><th>Jadwal berikut</th><th>Status</th><th></th></tr></thead>
+        <tbody id="rows"><tr><td colspan="6" class="loading">Memuat…</td></tr></tbody>
+      </table></div>
+    </div>
+    <div id="sheet" class="qr-sheet eq-sheet"></div>
+
+    <dialog id="dlg" aria-labelledby="dlg-title" style="width:min(620px, calc(100vw - 2rem))">
+      <form id="form" novalidate>
+        <div class="dialog-head"><h2 id="dlg-title">Tambah peralatan</h2></div>
+        <div class="dialog-body">
+          <div id="form-msg" class="notice error hidden" role="alert"></div>
+          <div class="grid-2">
+            <div class="field"><label for="f-code">Kode</label><input id="f-code" maxlength="30" required placeholder="Contoh: APAR-SP2-02" autocapitalize="characters"><div class="hint" id="code-hint">Huruf besar, angka, dan tanda strip. Kode ini dicetak di QR.</div></div>
+            <div class="field"><label for="f-kind2">Jenis</label><select id="f-kind2" required></select></div>
+          </div>
+          <div class="field"><label for="f-name">Nama</label><input id="f-name" maxlength="120" required placeholder="Contoh: APAR dry chemical 9 kg"></div>
+          <div class="grid-2">
+            <div class="field"><label for="f-area2">Area</label><select id="f-area2" required></select></div>
+            <div class="field"><label for="f-int">Jadwal inspeksi</label><select id="f-int"><option value="7">Setiap minggu</option><option value="14">Setiap 2 minggu</option><option value="30" selected>Setiap bulan</option><option value="90">Setiap 3 bulan</option><option value="180">Setiap 6 bulan</option><option value="365">Setiap tahun</option></select></div>
+          </div>
+          <div class="field"><label for="f-loc">Lokasi rinci</label><input id="f-loc" maxlength="150" placeholder="Contoh: Pompa transfer P-302, sisi timur"></div>
+          <label class="check-row hidden" id="active-row"><input type="checkbox" id="f-active" checked> Aktif (nonaktifkan bila peralatan dipindah atau dibuang)</label>
+        </div>
+        <div class="dialog-foot"><button class="btn secondary" type="button" data-close>Batal</button><button class="btn" type="submit" id="btn-save">Simpan</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-hist" aria-labelledby="hist-title" style="width:min(720px, calc(100vw - 2rem))">
+      <div class="dialog-head"><h2 id="hist-title">Riwayat inspeksi</h2></div>
+      <div class="dialog-body" id="hist-body" style="max-height:70vh;overflow:auto"></div>
+      <div class="dialog-foot"><button class="btn secondary" type="button" data-close>Tutup</button></div>
+    </dialog>
+  </main>
+
+  <script src="../assets/js/vendor/supabase.js"></script>
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/k3.js"></script>
+  <script src="../assets/js/vendor/qrcode.js"></script>
+  <script src="../assets/js/vendor/exceljs.min.js"></script>
+  <script>
+    (async () => {
+      const { sb, esc, fmtDate, fmtDateTime, toast } = App;
+      const me = await App.guard({ roles: ["hse"] });
+      if (!me) return;
+      App.renderShell(me, "hse/peralatan.html");
+      const $ = (id) => document.getElementById(id);
+      document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+      let list = [], areas = [], editing = null;
+      const kindOpts = Object.entries(K3.EQUIP_KIND).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("");
+      $("f-kind").innerHTML += kindOpts;
+      $("f-kind2").innerHTML = kindOpts;
+      const areaName = (id) => areas.find((a) => a.id === id)?.name || "-";
+      const monthStart = (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; })();
+      let inspectedThisMonth = 0;
+
+      async function load() {
+        const [e, a, i] = await Promise.all([
+          sb.from("equipment").select("*").order("code"),
+          sb.from("areas").select("id, name, is_active").order("name"),
+          sb.from("equipment_inspections").select("id", { count: "exact", head: true }).gte("inspected_at", monthStart.toISOString()),
+        ]);
+        if (e.error) { $("rows").innerHTML = `<tr><td colspan="6"><div class="notice error">Data peralatan gagal dimuat.</div></td></tr>`; return; }
+        list = e.data || []; areas = a.data || []; inspectedThisMonth = i.count || 0;
+        if ($("f-area").options.length === 1) $("f-area").innerHTML += areas.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+        $("f-area2").innerHTML = areas.filter((x) => x.is_active).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+        render();
+      }
+
+      function filtered() {
+        const q = $("q").value.trim().toLowerCase();
+        return list.filter((e) => ($("f-inactive").checked || e.is_active)
+          && (!q || `${e.code} ${e.name} ${e.location || ""}`.toLowerCase().includes(q))
+          && (!$("f-status").value || (e.is_active && K3.equipStatus(e) === $("f-status").value))
+          && (!$("f-kind").value || e.kind === $("f-kind").value)
+          && (!$("f-area").value || e.area_id === Number($("f-area").value)));
+      }
+
+      function render() {
+        const act = list.filter((e) => e.is_active);
+        const n = (s) => act.filter((e) => K3.equipStatus(e) === s).length;
+        $("stats").innerHTML = `
+          <div class="stat"><b>${act.length}</b><span>Peralatan aktif</span></div>
+          <div class="stat bad"><b>${n("temuan")}</b><span>Perlu perbaikan</span></div>
+          <div class="stat warn"><b>${n("lewat")}</b><span>Lewat jadwal</span></div>
+          <div class="stat"><b>${n("segera")}</b><span>Segera diperiksa (7 hari)</span></div>
+          <div class="stat"><b>${inspectedThisMonth}</b><span>Inspeksi bulan ini</span></div>`;
+        const order = { temuan: 0, lewat: 1, segera: 2, baik: 3 };
+        const rows = filtered().sort((a, b) => (a.is_active === b.is_active ? 0 : a.is_active ? -1 : 1) || order[K3.equipStatus(a)] - order[K3.equipStatus(b)] || a.code.localeCompare(b.code));
+        $("rows").innerHTML = rows.map((e) => {
+          const st = K3.equipStatus(e), due = K3.equipDue(e);
+          return `<tr class="${e.is_active ? "" : "row-muted"}">
+            <td data-label="Peralatan"><div><strong class="eq-code">${esc(e.code)}</strong><div>${esc(e.name)}</div><div class="ann-meta">${esc(K3.EQUIP_KIND[e.kind]?.label || e.kind)}</div></div></td>
+            <td data-label="Area"><div>${esc(areaName(e.area_id))}${e.location ? `<div class="ann-meta">${esc(e.location)}</div>` : ""}</div></td>
+            <td data-label="Terakhir diperiksa"><div>${e.last_inspected_at ? `${fmtDate(e.last_inspected_at)}<div class="ann-meta">${e.last_result === "temuan" ? "Ada temuan" : "Baik"}</div>` : `<span class="muted">Belum pernah</span>`}</div></td>
+            <td data-label="Jadwal berikut"><div>${due ? fmtDate(due) : "Segera"}<div class="ann-meta">${e.interval_days} hari sekali</div></div></td>
+            <td data-label="Status"><div>${e.is_active ? K3.badge(K3.EQUIP_STATUS, st) : `<span class="badge grey">Nonaktif</span>`}</div></td>
+            <td class="actions-cell"><div class="row-actions"><button class="btn small secondary" type="button" data-hist="${e.id}">Riwayat</button><button class="btn small secondary" type="button" data-edit="${e.id}">Ubah</button></div></td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="6"><div class="empty">Tidak ada peralatan yang cocok dengan saringan.</div></td></tr>`;
+        $("rows").querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => openForm(list.find((x) => x.id === Number(b.dataset.edit)))));
+        $("rows").querySelectorAll("[data-hist]").forEach((b) => b.addEventListener("click", () => openHist(list.find((x) => x.id === Number(b.dataset.hist)))));
+      }
+      ["q", "f-status", "f-kind", "f-area", "f-inactive"].forEach((id) => $(id).addEventListener("input", render));
+
+      // ---------- Tambah / ubah ----------
+      function openForm(e) {
+        editing = e || null;
+        $("dlg-title").textContent = e ? `Ubah ${e.code}` : "Tambah peralatan";
+        $("form-msg").classList.add("hidden");
+        $("f-code").value = e?.code || "";
+        $("f-code").disabled = !!e;
+        $("code-hint").textContent = e ? "Kode tidak bisa diubah karena sudah tercetak di QR. Buat peralatan baru bila perlu kode lain." : "Huruf besar, angka, dan tanda strip. Kode ini dicetak di QR.";
+        $("f-name").value = e?.name || "";
+        $("f-kind2").value = e?.kind || "apar";
+        $("f-area2").value = e?.area_id || $("f-area2").options[0]?.value || "";
+        $("f-loc").value = e?.location || "";
+        $("f-int").value = String(e?.interval_days || 30);
+        if (![...$("f-int").options].some((o) => o.value === $("f-int").value)) $("f-int").innerHTML += `<option value="${e.interval_days}" selected>Setiap ${e.interval_days} hari</option>`;
+        $("f-active").checked = e ? e.is_active : true;
+        $("active-row").classList.toggle("hidden", !e);
+        $("dlg").showModal();
+        (e ? $("f-name") : $("f-code")).focus();
+      }
+      $("btn-add").addEventListener("click", () => openForm(null));
+      $("f-code").addEventListener("input", () => { const p = $("f-code").selectionStart; $("f-code").value = $("f-code").value.toUpperCase().replace(/\s+/g, "-"); $("f-code").setSelectionRange(p, p); });
+      $("form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const err = (m) => { $("form-msg").textContent = m; $("form-msg").classList.remove("hidden"); };
+        const row = { name: $("f-name").value.trim(), kind: $("f-kind2").value, area_id: Number($("f-area2").value) || null,
+          location: $("f-loc").value.trim() || null, interval_days: Number($("f-int").value) };
+        if (!editing) {
+          row.code = $("f-code").value.trim().toUpperCase();
+          if (!/^[A-Z0-9][A-Z0-9-]{1,29}$/.test(row.code)) return err("Kode 2–30 karakter: huruf besar, angka, dan tanda strip. Contoh: APAR-SP2-02.");
+          if (list.some((x) => x.code === row.code)) return err(`Kode ${row.code} sudah dipakai.`);
+        } else row.is_active = $("f-active").checked;
+        if (row.name.length < 3) return err("Nama minimal 3 karakter.");
+        if (!row.area_id) return err("Pilih area.");
+        $("btn-save").disabled = true;
+        const { error } = editing ? await sb.from("equipment").update(row).eq("id", editing.id) : await sb.from("equipment").insert(row);
+        $("btn-save").disabled = false;
+        if (error) return err(/duplicate|unique/i.test(error.message) ? `Kode ${row.code} sudah dipakai.` : "Gagal menyimpan: " + error.message);
+        $("dlg").close();
+        toast(editing ? "Peralatan diperbarui." : `Peralatan ${row.code} ditambahkan. Cetak QR-nya lalu tempel di peralatan.`);
+        load();
+      });
+
+      // ---------- Riwayat ----------
+      async function openHist(e) {
+        $("hist-title").textContent = `Riwayat inspeksi ${e.code}`;
+        $("hist-body").innerHTML = `<div class="loading">Memuat…</div>`;
+        $("dlg-hist").showModal();
+        const { data, error } = await sb.from("equipment_inspections").select("inspected_at, inspector_name, result, items, notes, hazard_report_id, hazard_reports(code, status)")
+          .eq("equipment_id", e.id).order("inspected_at", { ascending: false }).limit(30);
+        if (error) { $("hist-body").innerHTML = `<div class="notice error">Riwayat gagal dimuat.</div>`; return; }
+        $("hist-body").innerHTML = `<p class="muted small" style="margin-top:0">${esc(e.name)}, ${esc(areaName(e.area_id))}${e.location ? ", " + esc(e.location) : ""}. Diperiksa ${e.interval_days} hari sekali.</p>` + ((data || []).map((x) => {
+          const bad = (x.items || []).filter((i) => i.ok === false);
+          return `<article class="hist-item ${x.result}">
+            <div class="row">${x.result === "temuan" ? `<span class="badge red">Ada temuan</span>` : `<span class="badge green">Baik</span>`}<span class="muted small">${fmtDateTime(x.inspected_at)}, ${esc(x.inspector_name || "-")}</span></div>
+            ${bad.length ? `<ul>${bad.map((i) => `<li>${esc(i.label)}</li>`).join("")}</ul>` : ""}
+            ${x.notes ? `<p>${esc(x.notes)}</p>` : ""}
+            ${x.hazard_reports ? `<p class="small"><a href="bahaya.html#r${x.hazard_report_id}">Laporan bahaya ${esc(x.hazard_reports.code)}</a>, ${esc(K3.HZ_STATUS[x.hazard_reports.status]?.label || "")}</p>` : ""}
+          </article>`;
+        }).join("") || `<div class="empty">Belum ada inspeksi tercatat.</div>`);
+      }
+
+      // ---------- Cetak QR ----------
+      function qrSvg(text) { const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); }
+      $("btn-qr").addEventListener("click", () => {
+        const sel = filtered().filter((e) => e.is_active);
+        if (!sel.length) return toast("Tidak ada peralatan aktif pada saringan ini.", "error");
+        $("sheet").innerHTML = sel.map((e) => {
+          const url = new URL(`../pekerja/inspeksi.html?kode=${encodeURIComponent(e.code)}&jenis=${e.kind}`, location.href).href;
+          return `<div class="qr-card inspect">
+            <div class="qr-org">PT AI Energi Nusantara</div>
+            <div class="qr-big">Inspeksi ${esc(K3.EQUIP_KIND[e.kind]?.label || "peralatan")}</div>
+            <div class="qr-code">${qrSvg(url)}</div>
+            <div class="qr-place"><b>${esc(e.code)}</b><br>${esc(e.name)}${e.location ? `<br><span>${esc(e.location)}</span>` : ""}</div>
+            <div class="qr-how">Petugas: pindai dengan kamera HP, isi daftar periksa. Diperiksa ${e.interval_days} hari sekali.</div>
+          </div>`;
+        }).join("");
+        document.body.classList.add("printing-qr");
+        const done = () => { document.body.classList.remove("printing-qr"); window.removeEventListener("afterprint", done); };
+        window.addEventListener("afterprint", done);
+        toast(`${sel.length} QR siap dicetak.`);
+        window.print();
+      });
+
+      // ---------- Ekspor Excel ----------
+      $("btn-xlsx").addEventListener("click", async () => {
+        const btn = $("btn-xlsx"); btn.disabled = true;
+        try {
+          const since = new Date(); since.setFullYear(since.getFullYear() - 1);
+          const { data: ins, error } = await sb.from("equipment_inspections").select("equipment_id, inspected_at, inspector_name, result, items, notes, hazard_reports(code)")
+            .gte("inspected_at", since.toISOString()).order("inspected_at", { ascending: false }).limit(5000);
+          if (error) throw error;
+          const wb = new ExcelJS.Workbook(); wb.creator = "PT AI Energi Nusantara";
+          const head = (ws) => { ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } }; ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0B6E4F" } }; ws.views = [{ state: "frozen", ySplit: 1 }]; };
+          const ws = wb.addWorksheet("Peralatan");
+          ws.columns = [["Kode", 16], ["Nama", 30], ["Jenis", 16], ["Area", 28], ["Lokasi", 32], ["Jadwal (hari)", 12], ["Terakhir diperiksa", 20], ["Hasil terakhir", 14], ["Jadwal berikut", 16], ["Status", 18]].map(([header, width]) => ({ header, width }));
+          list.filter((e) => e.is_active).forEach((e) => ws.addRow([e.code, e.name, K3.EQUIP_KIND[e.kind]?.label, areaName(e.area_id), e.location || "", e.interval_days,
+            e.last_inspected_at ? new Date(e.last_inspected_at) : "", e.last_result === "temuan" ? "Ada temuan" : e.last_result ? "Baik" : "", K3.equipDue(e) || "", K3.EQUIP_STATUS[K3.equipStatus(e)].label]));
+          ws.getColumn(7).numFmt = "dd/mm/yyyy hh:mm"; ws.getColumn(9).numFmt = "dd/mm/yyyy"; head(ws);
+          const wi = wb.addWorksheet("Riwayat inspeksi");
+          wi.columns = [["Waktu", 18], ["Kode", 16], ["Nama", 28], ["Area", 26], ["Petugas", 22], ["Hasil", 12], ["Butir tidak sesuai", 50], ["Catatan", 40], ["Laporan bahaya", 14]].map(([header, width]) => ({ header, width }));
+          (ins || []).forEach((x) => { const e = list.find((q) => q.id === x.equipment_id) || {}; wi.addRow([new Date(x.inspected_at), e.code, e.name, areaName(e.area_id), x.inspector_name || "", x.result === "temuan" ? "Ada temuan" : "Baik",
+            (x.items || []).filter((i) => i.ok === false).map((i) => i.label).join("; "), x.notes || "", x.hazard_reports?.code || ""]); });
+          wi.getColumn(1).numFmt = "dd/mm/yyyy hh:mm"; head(wi);
+          const buf = await wb.xlsx.writeBuffer();
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+          a.download = `inspeksi-peralatan-${new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })}.xlsx`;
+          a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        } catch (e) { toast("Ekspor gagal: " + (e.message || e), "error"); }
+        btn.disabled = false;
+      });
+
+      load();
+    })();
+  </script>
+</body>
+</html>

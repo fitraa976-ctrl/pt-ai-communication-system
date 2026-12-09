@@ -86,4 +86,10 @@ Naikkan `VERSION` di `sw.js` (misalnya `ptai-v7.0.1`) supaya HP yang sudah memas
 - [x] Tahap 11: Sidebar dan Beranda dua kolom
   - Menu pindah ke sidebar kiri di semua halaman; di laptop bisa diciutkan jadi ikon, di HP dan tablet jadi laci geser (tombol ☰)
   - Beranda pekerja di layar lebar: kolom kanan berisi Sorotan K3, Lapor bahaya, Telepon darurat, dan laporan bahaya Anda
+- [x] Tahap 12: Notifikasi ke HP dan inspeksi peralatan
+  - Notifikasi (Web Push): pengumuman Tinggi/Sedang dan apel darurat ke pekerja, laporan risiko tinggi ke HSE, kabar status laporan ke pelapor
+  - Pengingat otomatis tiap jam: pengumuman Tinggi belum dikonfirmasi setelah 2 jam; ringkasan pagi 07.00 WIB untuk HSE
+  - Kunci VAPID rahasia hanya di Supabase Vault; pengiriman lewat Edge Function `push` (supabase/functions/push)
+  - Peralatan keselamatan (APAR, safety shower, eyewash, detektor gas, SCBA, hydrant): jadwal, status, QR per peralatan, riwayat, ekspor Excel
+  - Inspeksi lewat QR dengan daftar periksa per jenis, bisa tanpa sinyal; temuan otomatis menjadi laporan bahaya
 - [ ] Berikutnya: multi-perusahaan dan modul berlangganan

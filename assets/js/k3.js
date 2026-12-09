@@ -430,7 +430,45 @@
     } catch (_) { return null; }
   }
 
+  // ---------- Inspeksi peralatan ----------
+  const EQUIP_KIND = {
+    apar: { label: "APAR" },
+    shower: { label: "Safety shower" },
+    eyewash: { label: "Eyewash" },
+    gas: { label: "Detektor gas" },
+    scba: { label: "SCBA" },
+    hydrant: { label: "Hydrant" },
+    lainnya: { label: "Lainnya" },
+  };
+  // Daftar periksa singkat per jenis; cukup untuk inspeksi rutin, bukan pengganti uji berkala oleh pihak berwenang
+  const INSPECT_ITEMS = {
+    apar: ["Jarum tekanan di area hijau", "Segel dan pin pengaman utuh", "Selang dan nozzle tidak retak atau tersumbat", "Tabung tidak berkarat, penyok, atau bocor", "Label dan tanggal isi ulang masih berlaku", "Mudah dijangkau, tidak terhalang"],
+    shower: ["Air mengalir lancar saat tuas ditarik", "Air jernih, tidak berkarat", "Eyewash mengalir ke kedua mata", "Area sekitar bebas halangan", "Tanda petunjuk terlihat jelas"],
+    eyewash: ["Air mengalir ke kedua mata dengan tekanan cukup", "Penutup nozzle terpasang dan bersih", "Air jernih, tidak berbau", "Mudah dijangkau dan tanda terlihat"],
+    gas: ["Alarm suara dan lampu menyala saat diuji (bump test)", "Kalibrasi masih berlaku", "Daya atau baterai cukup", "Sensor dan casing bersih, tidak rusak"],
+    scba: ["Tekanan tabung penuh (cek manometer)", "Masker utuh, kaca tidak retak", "Harness dan katup berfungsi", "Alarm tekanan rendah berbunyi saat diuji", "Tersimpan di kotak dan mudah dijangkau"],
+    hydrant: ["Box hydrant tidak terkunci dan tidak terhalang", "Selang dan nozzle lengkap, tidak rusak", "Katup tidak bocor", "Tekanan air tersedia (cek gauge)"],
+    lainnya: ["Kondisi fisik baik", "Berfungsi saat diuji", "Mudah dijangkau, tidak terhalang", "Label dan tanda terlihat jelas"],
+  };
+  // Status peralatan: temuan | lewat | segera | baik
+  function equipStatus(e, now = Date.now()) {
+    if (e.last_result === "temuan") return "temuan";
+    if (!e.last_inspected_at) return "lewat";
+    const due = new Date(e.last_inspected_at).getTime() + e.interval_days * 86400000;
+    if (due < now) return "lewat";
+    if (due - now < Math.min(7, Math.ceil(e.interval_days / 4)) * 86400000) return "segera";
+    return "baik";
+  }
+  const EQUIP_STATUS = {
+    temuan: { label: "Perlu perbaikan", badge: "red" },
+    lewat: { label: "Lewat jadwal", badge: "yellow" },
+    segera: { label: "Segera diperiksa", badge: "blue" },
+    baik: { label: "Baik", badge: "green" },
+  };
+  const equipDue = (e) => (e.last_inspected_at ? new Date(new Date(e.last_inspected_at).getTime() + e.interval_days * 86400000) : null);
+
   window.K3 = {
+    EQUIP_KIND, INSPECT_ITEMS, EQUIP_STATUS, equipStatus, equipDue,
     LEVEL, HZ_CATEGORY, HZ_SEVERITY, HZ_STATUS, badge,
     safeDays, safetyCard, HL, carouselHTML, thanksFromReports, thanksFromSummary, initCarousel, isAlertActive, alertsFor, alertCard,
     canSpeak, speak, stopSpeaking, telHref, phoneText,

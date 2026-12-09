@@ -10,7 +10,7 @@
 //
 // Setiap rilis: naikkan VERSION supaya semua HP mengambil file terbaru.
 // =====================================================
-const VERSION = "ptai-v8.3.0";
+const VERSION = "ptai-v8.4.0";
 
 const PRECACHE = [
   "./",
@@ -30,6 +30,7 @@ const PRECACHE = [
   "assets/fonts/plus-jakarta-sans-latin-800-normal.woff2",
   "assets/img/icon.svg",
   "assets/img/icon-192.png",
+  "assets/img/badge-96.png",
   "assets/img/kantor-sm.jpg",
   "pekerja/darurat.html",
   "pekerja/b3.html",
@@ -39,6 +40,7 @@ const PRECACHE = [
   "pekerja/baca.html",
   "pekerja/p5m.html",
   "pekerja/hadir.html",
+  "pekerja/inspeksi.html",
 ];
 
 const SCOPE = new URL("./", self.location).pathname;
@@ -110,4 +112,38 @@ self.addEventListener("fetch", (event) => {
       })
       .catch(() => caches.match(key).then((hit) => hit || Response.error()))
   );
+});
+
+// ---------- Notifikasi ke HP ----------
+// Isi pesan dienkripsi oleh server dan hanya bisa dibuka oleh HP ini.
+self.addEventListener("push", (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (_) { d = { body: event.data ? event.data.text() : "" }; }
+  const opts = {
+    body: d.body || "",
+    icon: new URL("assets/img/icon-192.png", self.registration.scope).href,
+    badge: new URL("assets/img/badge-96.png", self.registration.scope).href,
+    data: { url: d.url || "" },
+    lang: "id",
+    timestamp: Date.now(),
+    requireInteraction: !!d.sticky, // pengumuman Tinggi dan apel darurat tetap tampil sampai disentuh
+    vibrate: d.sticky ? [300, 120, 300, 120, 300] : [200],
+  };
+  if (d.tag) { opts.tag = d.tag; opts.renotify = true; }
+  event.waitUntil(self.registration.showNotification(d.title || "PT AI Energi Nusantara", opts));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "", self.registration.scope).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const open = wins.find((w) => w.url.startsWith(self.registration.scope));
+    if (open) {
+      await open.focus();
+      if (open.navigate) return open.navigate(target).catch(() => self.clients.openWindow(target));
+      return;
+    }
+    return self.clients.openWindow(target);
+  })());
 });
