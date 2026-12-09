@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Beranda — PT AI Communication System</title>
+  <title>Beranda — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -22,12 +22,13 @@
 <body data-root="../">
   <main style="max-width:760px">
     <div class="page-head"><div><h1 id="hello">Beranda</h1><p id="today"></p></div></div>
+    <div id="offline-note" class="notice warn hidden" role="status"></div>
+    <div id="shift"></div>
     <div id="highlights"><div class="hl-skel" aria-hidden="true"></div></div>
     <div class="quick-grid">
       <a class="quick q-report" href="lapor.html"><b>Lapor bahaya</b><span>Lihat kondisi tidak aman? Laporkan dalam 1 menit.</span></a>
       <a class="quick q-sos" href="darurat.html"><b>Darurat</b><span>Nomor penting, titik kumpul, langkah darurat.</span></a>
     </div>
-    <div id="alerts"></div>
     <div id="pending"></div>
     <div id="p5m"></div>
     <div id="myreports"></div>
@@ -40,14 +41,89 @@
   <script>
     (async () => {
       const { sb, esc, fmtDateTime } = App;
-      const me = await App.guard({ roles: ["employee"] });
+      const me = await App.guard({ roles: ["employee"], offline: true });
       if (!me) return;
       App.renderShell(me, "pekerja/beranda.html");
       const $ = (id) => document.getElementById(id);
       $("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
       $("today").textContent = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" }) + ". Utamakan keselamatan hari ini.";
 
-      const [set, emp, al, areas, shifts, mods, att, reps, hl] = await Promise.all([
+      // ---------- Kartu "Mulai shift": baca peringatan hari ini, lalu check-in ----------
+      const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+      const cacheKey = `ptai-offline-beranda-${me.id}`;
+      const fmtTime = (v) => new Date(v).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+      let shiftData = null; // { alerts, shiftName, areaName, assembly, checkin }
+      const PIN = `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`;
+
+      async function renderShift() {
+        const d = shiftData;
+        const pend = (await App.outbox.list(me.id)).find((x) => x.kind === "checkin" && new Date(x.created_at).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" }) === today);
+        const c = d.checkin;
+        let state;
+        if (c && c.shift_date === today) {
+          state = c.status === "siap"
+            ? `<div class="shift-status ok"><b>Sudah check-in ${fmtTime(c.checked_at)}. Siap kerja.</b><span>Tetap waspada dan ikuti izin kerja serta arahan pengawas di lokasi.</span></div>`
+            : `<div class="shift-status warn"><b>Anda memilih Perlu evaluasi pukul ${fmtTime(c.checked_at)}.</b><span>${c.handled_at ? `Sudah ditemui ${esc(c.handled_by_name || "tim HSE")} pukul ${fmtTime(c.handled_at)}. Ikuti arahan yang diberikan.` : "Tunggu supervisor atau tim HSE menemui Anda sebelum memulai pekerjaan berisiko."}</span></div>`;
+        } else if (pend) {
+          state = `<div class="shift-status warn"><b>Check-in tersimpan di HP (${fmtTime(pend.created_at)}): ${pend.payload.status === "siap" ? "Siap kerja" : "Perlu evaluasi"}.</b><span>Terkirim otomatis begitu ada sinyal.</span></div>`;
+        } else {
+          state = `<p class="shift-ask">Sudah membaca peringatan di atas dan siap bekerja aman?</p>
+            <div class="shift-actions">
+              <button class="btn" type="button" data-checkin="siap">Sudah baca, siap kerja</button>
+              <button class="btn secondary" type="button" data-checkin="evaluasi">Perlu evaluasi</button>
+            </div>
+            <p class="small muted" style="margin:.5rem 0 0">Pilih Perlu evaluasi bila Anda kurang sehat, sangat lelah, APD kurang, atau ragu dengan pekerjaan hari ini. Alasannya disampaikan langsung ke supervisor, tidak perlu ditulis di sini.</p>`;
+        }
+        $("shift").innerHTML = `<section class="shift-card${c?.status === "siap" ? " done" : ""}" aria-labelledby="shift-title">
+          <div class="shift-head"><h2 id="shift-title">Mulai shift</h2><span class="muted small">${esc([d.shiftName, d.areaName].filter(Boolean).join(", "))}</span></div>
+          <h3 class="shift-sub">Peringatan untuk area dan shift Anda hari ini</h3>
+          ${d.alerts.length ? `<div class="alert-list">${d.alerts.join("")}</div>` : `<p class="muted" style="margin:.25rem 0 .5rem">Tidak ada peringatan khusus hari ini. Tetap ikuti izin kerja dan arahan pengawas.</p>`}
+          ${d.assembly ? `<p class="shift-assembly">${PIN}<span><b>Titik kumpul:</b> ${esc(d.assembly)}</span></p>` : ""}
+          ${state}
+          <p class="shift-note">Check-in ini pernyataan Anda sendiri, bukan pengganti izin kerja dan toolbox meeting di lokasi.</p>
+        </section>`;
+        $("shift").querySelectorAll("[data-checkin]").forEach((b) => b.addEventListener("click", () => doCheckin(b.dataset.checkin)));
+      }
+
+      async function doCheckin(status) {
+        $("shift").querySelectorAll("[data-checkin]").forEach((b) => (b.disabled = true));
+        const queue = async () => {
+          await App.outbox.add({ kind: "checkin", owner: me.id, payload: { status } });
+          App.toast("Tidak ada sinyal. Check-in disimpan dan terkirim otomatis saat ada sinyal.");
+          renderShift();
+        };
+        if (me.offline || !navigator.onLine) return queue();
+        const { data, error } = await sb.rpc("shift_checkin", { p_status: status, p_at: null });
+        if (error && App.isNetworkError(error)) return queue();
+        if (error) { App.toast(error.message, "error"); renderShift(); return; }
+        shiftData.checkin = data;
+        saveCache();
+        App.toast(status === "siap" ? "Check-in tercatat. Selamat bekerja dengan aman." : "Tercatat. Supervisor atau tim HSE akan menemui Anda.");
+        renderShift();
+      }
+      function saveCache() {
+        try { localStorage.setItem(cacheKey, JSON.stringify({ ...shiftData, date: today })); } catch (_) {}
+      }
+      window.addEventListener("ptai-outbox-sent", async () => {
+        if (me.offline) return;
+        const { data } = await sb.from("shift_checkins").select("*").eq("employee_id", me.employee_id).eq("shift_date", today).maybeSingle();
+        if (data && shiftData) { shiftData.checkin = data; saveCache(); renderShift(); }
+      });
+
+      // Tanpa sinyal: tampilkan kartu shift dari data terakhir yang tersimpan di HP
+      if (me.offline) {
+        $("highlights").innerHTML = "";
+        $("offline-note").classList.remove("hidden");
+        $("offline-note").textContent = "Tidak ada sinyal. Menampilkan peringatan terakhir yang tersimpan di HP ini. Check-in dan laporan bahaya tetap bisa dikirim dan terkirim otomatis saat ada sinyal.";
+        let cached = null;
+        try { cached = JSON.parse(localStorage.getItem(cacheKey) || "null"); } catch (_) {}
+        shiftData = cached || { alerts: [], shiftName: "", areaName: "", assembly: "", checkin: null };
+        if (shiftData.date !== today) shiftData.checkin = null;
+        renderShift();
+        return;
+      }
+
+      const [set, emp, al, areas, shifts, mods, att, reps, hl, ci] = await Promise.all([
         sb.from("safety_settings").select("*").maybeSingle(),
         sb.from("employees").select("id, area_id, shift_id, areas(name, assembly_point)").eq("id", me.employee_id).maybeSingle(),
         sb.from("safety_alerts").select("*").gt("ends_at", new Date().toISOString()),
@@ -57,6 +133,7 @@
         sb.from("p5m_attendance").select("module_id"),
         sb.from("hazard_reports").select("id, code, title, status, updated_at").order("created_at", { ascending: false }).limit(3),
         sb.rpc("k3_highlights"),
+        sb.from("shift_checkins").select("*").eq("employee_id", me.employee_id).eq("shift_date", today).maybeSingle(),
       ]);
 
       // Sorotan K3: rekor keselamatan, cerita perbaikan, terima kasih untuk pelapor
@@ -70,9 +147,15 @@
       const nm = (list, id) => (list.data || []).find((x) => x.id === id)?.name;
 
       const mine = K3.alertsFor(al.data || [], emp.data);
-      $("alerts").innerHTML = `<div class="section-title"><h2>Peringatan aktif untuk Anda</h2></div>` + (mine.length
-        ? `<div class="alert-list">${mine.map((a) => K3.alertCard(a, { area: nm(areas, a.area_id), shift: nm(shifts, a.shift_id) })).join("")}</div>`
-        : `<div class="panel empty" style="padding:1rem">Tidak ada peringatan khusus untuk area dan shift Anda saat ini.</div>`);
+      shiftData = {
+        alerts: mine.map((a) => K3.alertCard(a, { area: nm(areas, a.area_id), shift: nm(shifts, a.shift_id) })),
+        shiftName: nm(shifts, emp.data?.shift_id) || "",
+        areaName: emp.data?.areas?.name || "",
+        assembly: emp.data?.areas?.assembly_point || "",
+        checkin: ci.data || null,
+      };
+      saveCache();
+      renderShift();
 
       const pend = await App.pendingAnnouncements();
       const prio = { HIGH: 0, MEDIUM: 1, LOW: 2 };

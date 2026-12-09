@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pengumuman — PT AI Communication System</title>
+  <title>Pengumuman — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -59,13 +59,24 @@
           return `<div class="confirm-box"><div class="confirm-done">${CHECK}<div><strong>Tercatat sudah dibaca.</strong><br><span class="small">Dibuka ${fmtDateTime(rec.opened_at)}. Pengumuman ini tidak memerlukan frasa.</span></div></div></div>`;
         }
         if (rec.confirmed_at) {
-          return `<div class="confirm-box"><div class="confirm-done">${CHECK}<div><strong>Sudah dikonfirmasi.</strong><br><span class="small">${fmtDateTime(rec.confirmed_at)}</span></div></div></div>`;
+          return a.confirm_type === "muster"
+            ? `<div class="confirm-box"><div class="confirm-done">${CHECK}<div><strong>Kehadiran Anda di titik kumpul sudah tercatat.</strong><br><span class="small">${fmtDateTime(rec.confirmed_at)}. Tetap di titik kumpul sampai ada arahan dari koordinator.</span></div></div></div>`
+            : `<div class="confirm-box"><div class="confirm-done">${CHECK}<div><strong>Sudah dikonfirmasi.</strong><br><span class="small">${fmtDateTime(rec.confirmed_at)}</span></div></div></div>`;
         }
         if (a.status === "archived") {
           return `<div class="notice info">Pengumuman ini sudah ditarik oleh tim HSE dan tidak perlu dikonfirmasi lagi.</div>`;
         }
         if (Ann.isExpired(a)) {
           return `<div class="notice warn">Masa berlaku pengumuman ini sudah habis, jadi konfirmasi tidak bisa dilakukan lagi. Hubungi tim HSE bila ada pertanyaan.</div>`;
+        }
+        if (a.confirm_type === "muster") {
+          return `<div class="confirm-box muster-box" id="muster-box">
+            <h2>Apel darurat</h2>
+            <p>Sudah sampai di titik kumpul? Tekan tombol di bawah supaya tim HSE tahu Anda selamat.</p>
+            <div id="confirm-msg" class="notice error hidden" role="alert"></div>
+            <button class="btn muster-btn" type="button" id="muster-btn">Saya sudah di titik kumpul</button>
+            <p class="small muted" style="margin:.6rem 0 0">Belum di titik kumpul? Jangan tekan dulu. Utamakan keselamatan Anda, ikuti jalur evakuasi.</p>
+          </div>`;
         }
         return `<form class="confirm-box ${a.priority === "HIGH" ? "pending-high" : ""}" id="confirm-form" novalidate>
           <h2>Konfirmasi</h2>
@@ -97,6 +108,24 @@
           ${confirmBox()}
           <p style="margin-top:1.25rem"><a class="btn secondary" href="index.html">Kembali ke inbox</a></p>`;
 
+        const mbtn = document.getElementById("muster-btn");
+        if (mbtn) mbtn.addEventListener("click", async () => {
+          const msg = document.getElementById("confirm-msg");
+          mbtn.disabled = true;
+          mbtn.textContent = "Mencatat…";
+          const { data, error } = await sb.rpc("confirm_announcement", { p_id: id, p_phrase: null });
+          if (error || !data?.ok) {
+            mbtn.disabled = false;
+            mbtn.textContent = "Saya sudah di titik kumpul";
+            msg.textContent = error && App.isNetworkError(error) ? "Tidak ada sinyal. Coba tekan lagi, atau lapor langsung ke koordinator titik kumpul." : (error?.message || "Gagal mencatat. Coba lagi.");
+            msg.classList.remove("hidden");
+            return;
+          }
+          rec = { ...rec, confirmed_at: data.confirmed_at };
+          App.toast("Kehadiran tercatat. Tetap di titik kumpul.");
+          render();
+          App.refreshInboxBadge();
+        });
         const form = document.getElementById("confirm-form");
         if (!form) return;
         form.addEventListener("submit", async (e) => {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Detail Pengumuman — PT AI Communication System</title>
+  <title>Detail Pengumuman — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -49,7 +49,7 @@
       const app = $("app");
 
       async function load() {
-        const [x, sec, tg, att, rec, cats, d, a, s, by] = await Promise.all([
+        const [x, sec, tg, att, rec, cats, d, a, s, by, con] = await Promise.all([
           sb.from("announcements").select("*").eq("id", id).maybeSingle(),
           sb.from("announcement_secrets").select("phrase").eq("announcement_id", id).maybeSingle(),
           sb.from("announcement_targets").select("target_type, target_id").eq("announcement_id", id),
@@ -60,6 +60,7 @@
           sb.from("areas").select("id, name"),
           sb.from("shifts").select("id, name"),
           sb.from("profiles").select("id, full_name"),
+          sb.from("contractors").select("id, name"),
         ]);
         if (!x.data) {
           app.innerHTML = `<div class="notice error">Pengumuman tidak ditemukan. <a href="pengumuman.html">Kembali ke daftar</a></div>`;
@@ -69,7 +70,7 @@
           location.replace(`pengumuman-form.html?id=${id}`);
           return;
         }
-        const master = { depts: d.data || [], areas: a.data || [], shifts: s.data || [] };
+        const master = { depts: d.data || [], areas: a.data || [], shifts: s.data || [], contractors: con.data || [] };
         (rec.data || []).forEach((r) => (r._done = Ann.isDone(r, x.data)));
         render({
           ann: x.data, phrase: sec.data?.phrase, targets: tg.data || [], attachments: att.data || [],
@@ -82,7 +83,8 @@
       let state = null;
 
       function recStatus(r, ann) {
-        if (r.confirmed_at) return { key: "confirmed", label: "Dikonfirmasi", badge: "green", at: r.confirmed_at };
+        if (r.confirmed_at) return { key: "confirmed", label: ann.confirm_type === "muster" ? "Di titik kumpul" : "Dikonfirmasi", badge: "green", at: r.confirmed_at };
+        if (r.opened_at && ann.confirm_type === "muster") return { key: "opened", label: "Dibuka, belum lapor hadir", badge: "yellow", at: r.opened_at };
         if (r.opened_at) return ann.confirm_type === "open"
           ? { key: "confirmed", label: "Sudah dibuka", badge: "green", at: r.opened_at }
           : { key: "opened", label: "Dibuka, belum konfirmasi", badge: "yellow", at: r.opened_at };
@@ -125,10 +127,16 @@
           ${ann.status === "archived" ? `<div class="notice info">Pengumuman ini diarsipkan: tidak tampil di inbox pekerja, tetapi tetap ada di riwayat mereka.</div>` : ""}
           ${ann.status === "published" && Ann.isExpired(ann) ? `<div class="notice warn">Masa berlaku sudah habis. Pekerja yang belum konfirmasi tidak bisa mengonfirmasi lagi.</div>` : ""}
 
+          ${ann.confirm_type === "muster" && ann.status === "published" && !Ann.isExpired(ann) ? `
+          <section class="muster-live" aria-live="polite">
+            <div><b>${done} dari ${total}</b><span>pekerja sudah lapor hadir di titik kumpul</span></div>
+            <div class="progress big"><span style="width:${pct}%"></span></div>
+            <p>${total - done ? `${total - done} orang belum lapor hadir. Cocokkan dengan daftar di bawah dan hubungi lewat radio atau telepon.` : "Semua penerima sudah lapor hadir."} Diperbarui otomatis setiap 10 detik, terakhir ${new Date().toLocaleTimeString("id-ID")}.</p>
+          </section>` : ""}
           <div class="stats">
             <div class="stat"><b>${total}</b><span>Penerima</span></div>
             <div class="stat"><b>${opened}</b><span>Sudah membuka</span></div>
-            <div class="stat"><b>${done}</b><span>${ann.confirm_type === "open" ? "Selesai (dibuka)" : "Sudah konfirmasi"}</span></div>
+            <div class="stat"><b>${done}</b><span>${ann.confirm_type === "open" ? "Selesai (dibuka)" : ann.confirm_type === "muster" ? "Sudah di titik kumpul" : "Sudah konfirmasi"}</span></div>
             <div class="stat ${total - done ? "bad" : ""}"><b>${total - done}</b><span>Belum tuntas (${100 - pct}%)</span></div>
           </div>
 
@@ -378,6 +386,15 @@
       }
 
       await load();
+
+      // Apel darurat yang sedang berjalan: perbarui jumlah hadir setiap 10 detik
+      setInterval(() => {
+        const a = state?.ann;
+        if (!a || a.confirm_type !== "muster" || a.status !== "published" || Ann.isExpired(a)) return;
+        if (document.hidden || document.querySelector("dialog[open]")) return;
+        const y = window.scrollY;
+        load().then(() => window.scrollTo(0, y));
+      }, 10000);
     })();
   </script>
 </body>

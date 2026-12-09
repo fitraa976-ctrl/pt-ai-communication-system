@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Lapor Bahaya — PT AI Communication System</title>
+  <title>Lapor Bahaya — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -26,6 +26,7 @@
       <p>Lihat kondisi atau tindakan tidak aman, atau hampir celaka? Laporkan sedini mungkin supaya tim HSE bisa memperbaikinya sebelum ada yang cedera.</p>
     </section>
     <div class="notice error"><strong>Ada bahaya yang mengancam nyawa saat ini?</strong> Jangan isi formulir dulu. Jauhi bahaya dan <a href="darurat.html">telepon nomor darurat</a>.</div>
+    <div id="outbox-note" class="notice warn hidden" role="status"></div>
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="buat" aria-selected="true">Buat laporan</button>
       <button role="tab" data-tab="saya" aria-selected="false">Laporan saya</button>
@@ -37,9 +38,9 @@
       <div class="field"><span style="display:block;font-weight:600;margin-bottom:.35rem">2. Tingkat risiko menurut Anda</span><div class="choice-grid" id="sev"></div></div>
       <div class="form-grid">
         <div class="field"><label for="area">3. Area</label><select id="area"></select></div>
-        <div class="field"><label for="loc">Lokasi lebih rinci</label><input id="loc" type="text" maxlength="150" placeholder="Contoh: dekat mesin press no. 3"></div>
+        <div class="field"><label for="loc">Lokasi lebih rinci</label><input id="loc" type="text" maxlength="150" placeholder="Contoh: dekat wellhead BNS-05, sisi flowline"></div>
       </div>
-      <div class="field"><label for="title">4. Judul singkat</label><input id="title" type="text" maxlength="150" placeholder="Contoh: Kabel panel terkelupas dekat genangan air"></div>
+      <div class="field"><label for="title">4. Judul singkat</label><input id="title" type="text" maxlength="150" placeholder="Contoh: Ceceran minyak di bawah pompa transfer"></div>
       <div class="field"><label for="desc">5. Apa yang Anda lihat?</label><textarea id="desc" rows="4" placeholder="Ceritakan apa, di mana, dan kapan. Tidak perlu panjang."></textarea></div>
       <div class="field"><label for="act">Tindakan sementara yang sudah dilakukan (boleh dikosongkan)</label><input id="act" type="text" maxlength="300" placeholder="Contoh: area sudah dipasangi tanda dan dijauhi"></div>
       <div class="field">
@@ -50,6 +51,7 @@
       </div>
       <label class="choice" style="margin-bottom:1rem"><input type="checkbox" id="anon"><span><strong>Kirim tanpa nama (anonim)</strong><small>Nama dan NIK Anda tidak tercatat di laporan dan tidak bisa dilihat siapa pun, termasuk HSE. Hanya Anda yang bisa memantau laporan ini dari akun Anda.</small></span></label>
       <button class="btn block" type="submit" id="send">Kirim laporan</button>
+      <p class="small muted" style="margin:.6rem 0 0">Tidak ada sinyal? Laporan tetap bisa dikirim. Laporan disimpan di HP dan terkirim otomatis begitu ada sinyal.</p>
     </form>
 
     <div id="sent" class="hidden"></div>
@@ -69,16 +71,29 @@
   <script>
     (async () => {
       const { sb, esc, fmtDateTime, toast } = App;
-      const me = await App.guard({ roles: ["employee"] });
+      const me = await App.guard({ roles: ["employee"], offline: true });
       if (!me) return;
       App.renderShell(me, "pekerja/lapor.html");
       const $ = (id) => document.getElementById(id);
       document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
 
-      const [ar, emp] = await Promise.all([
-        sb.from("areas").select("id, name").eq("is_active", true).order("name"),
-        sb.from("employees").select("area_id").eq("id", me.employee_id).maybeSingle(),
-      ]);
+      // Daftar area disimpan di HP supaya formulir tetap bisa diisi tanpa sinyal
+      const cacheKey = `ptai-offline-lapor-${me.id}`;
+      let ar = { data: null }, emp = { data: null };
+      if (!me.offline) {
+        [ar, emp] = await Promise.all([
+          sb.from("areas").select("id, name").eq("is_active", true).order("name"),
+          sb.from("employees").select("area_id").eq("id", me.employee_id).maybeSingle(),
+        ]);
+      }
+      if (ar.data) {
+        try { localStorage.setItem(cacheKey, JSON.stringify({ areas: ar.data, area_id: emp.data?.area_id || null })); } catch (_) {}
+      } else {
+        try {
+          const c = JSON.parse(localStorage.getItem(cacheKey) || "null");
+          if (c) { ar = { data: c.areas }; emp = { data: { area_id: c.area_id } }; }
+        } catch (_) {}
+      }
       $("area").innerHTML = `<option value="">Pilih area…</option>` + (ar.data || []).map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("") + `<option value="">Lainnya / di luar area</option>`;
       if (emp.data?.area_id) $("area").value = emp.data.area_id;
       $("cat").innerHTML = Object.entries(K3.HZ_CATEGORY).map(([k, c]) => `<label class="choice"><input type="radio" name="cat" value="${k}"><span><strong>${c.label}</strong><small>${c.hint}</small></span></label>`).join("");
@@ -141,11 +156,21 @@
         const btn = $("send");
         btn.disabled = true;
         btn.textContent = "Mengirim…";
+        const queue = async () => {
+          await App.outbox.add({ kind: "hazard", owner: me.id, payload: p, photos: photos.map((x) => x.blob) });
+          btn.disabled = false;
+          btn.textContent = "Kirim laporan";
+          resetForm();
+          showDone(`<strong>Tidak ada sinyal. Laporan disimpan di HP ini.</strong><br><span class="small">Laporan akan terkirim otomatis begitu ada sinyal. Jangan keluar dari akun sebelum laporan terkirim.</span>`, "warn");
+          refreshOutboxNote();
+        };
+        if (!navigator.onLine) return queue();
         const { data, error } = await sb.rpc("submit_hazard_report", { p });
+        if (error && App.isNetworkError(error)) return queue();
         if (error) {
           btn.disabled = false;
           btn.textContent = "Kirim laporan";
-          $("msg").textContent = /fetch/i.test(error.message) ? "Tidak ada koneksi. Coba lagi saat sinyal tersedia." : error.message;
+          $("msg").textContent = error.message;
           $("msg").classList.remove("hidden");
           return;
         }
@@ -160,31 +185,62 @@
         }
         btn.disabled = false;
         btn.textContent = "Kirim laporan";
+        resetForm();
+        showDone(`<strong>Laporan ${esc(data.code)} terkirim. Terima kasih sudah peduli.</strong><br><span class="small">Tim HSE akan meninjau laporan Anda. Pantau perkembangannya di tab Laporan saya.${failed ? ` ${failed} foto gagal diunggah.` : ""}</span>`);
+      });
+
+      function resetForm() {
         $("form").reset();
         photos = [];
         renderPreview();
         if (emp.data?.area_id) $("area").value = emp.data.area_id;
+      }
+      function showDone(html, tone = "ok") {
+        const icon = tone === "warn"
+          ? `<svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d97706"/><path d="M12 6.5v6.2l3.6 2.1" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+          : `<svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#059669"/><path d="m7 12.5 3.2 3.2L17.5 8.5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
         $("form").classList.add("hidden");
         $("sent").classList.remove("hidden");
-        $("sent").innerHTML = `<div class="confirm-box"><div class="confirm-done"><svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#059669"/><path d="m7 12.5 3.2 3.2L17.5 8.5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <div><strong>Laporan ${esc(data.code)} terkirim. Terima kasih sudah peduli.</strong><br><span class="small">Tim HSE akan meninjau laporan Anda. Pantau perkembangannya di tab Laporan saya.${failed ? ` ${failed} foto gagal diunggah.` : ""}</span></div></div></div>
+        $("sent").innerHTML = `<div class="confirm-box${tone === "warn" ? " queued" : ""}"><div class="confirm-done">${icon}<div>${html}</div></div></div>
           <div class="actions" style="margin-top:1rem"><button class="btn secondary" type="button" id="again">Buat laporan lain</button><button class="btn" type="button" id="see">Lihat laporan saya</button></div>`;
         $("again").addEventListener("click", () => showTab("buat"));
         $("see").addEventListener("click", () => showTab("saya"));
         window.scrollTo({ top: 0, behavior: "smooth" });
-      });
+      }
+
+      // ---------- Kiriman yang menunggu sinyal ----------
+      let queued = [];
+      async function refreshOutboxNote() {
+        queued = (await App.outbox.list(me.id)).filter((x) => x.kind === "hazard");
+        $("outbox-note").classList.toggle("hidden", !queued.length);
+        $("outbox-note").innerHTML = queued.length
+          ? `<strong>${queued.length} laporan menunggu sinyal.</strong> Laporan terkirim otomatis begitu HP mendapat sinyal. Jangan keluar dari akun sebelum terkirim.`
+          : "";
+        if (!$("mine").classList.contains("hidden")) loadMine();
+      }
+      window.addEventListener("ptai-outbox-sent", refreshOutboxNote);
+      refreshOutboxNote();
 
       // ---------- Laporan saya ----------
       let mine = [];
       async function loadMine() {
-        const { data, error } = await sb.from("hazard_reports").select("*, areas(name)").order("created_at", { ascending: false });
-        if (error) { $("mine-list").innerHTML = `<div class="notice error">Gagal memuat laporan.</div>`; return; }
+        const areaName = (id) => (ar.data || []).find((a) => String(a.id) === String(id))?.name;
+        const waiting = queued.map((q) => `<div class="inbox-card ${q.payload.severity}">
+          <div class="row"><span class="badge yellow">Menunggu sinyal</span> ${K3.badge(K3.HZ_SEVERITY, q.payload.severity)}${q.payload.is_anonymous ? ` <span class="muted small">anonim</span>` : ""}</div>
+          <h3>${esc(q.payload.title)}</h3>
+          <div class="when">${esc(K3.HZ_CATEGORY[q.payload.category]?.label || "")}, ${esc(areaName(q.payload.area_id) || "lokasi lain")}. Dibuat ${fmtDateTime(q.created_at)}</div>
+        </div>`).join("");
+        const { data, error } = me.offline || !navigator.onLine ? { data: null, error: { message: "offline" } } : await sb.from("hazard_reports").select("*, areas(name)").order("created_at", { ascending: false });
+        if (error) {
+          $("mine-list").innerHTML = waiting + `<div class="notice ${App.isNetworkError(error) || error.message === "offline" ? "warn" : "error"}">${App.isNetworkError(error) || error.message === "offline" ? "Tidak ada sinyal. Daftar laporan yang sudah terkirim tampil lagi saat ada sinyal." : "Gagal memuat laporan."}</div>`;
+          return;
+        }
         mine = data || [];
-        $("mine-list").innerHTML = mine.length ? mine.map((r) => `<a class="inbox-card ${r.severity}" href="#r${r.id}" data-open="${r.id}">
+        $("mine-list").innerHTML = waiting + (mine.length ? mine.map((r) => `<a class="inbox-card ${r.severity}" href="#r${r.id}" data-open="${r.id}">
           <div class="row">${K3.badge(K3.HZ_STATUS, r.status)} ${K3.badge(K3.HZ_SEVERITY, r.severity)} <span class="muted small">${esc(r.code)}${r.is_anonymous ? ", anonim" : ""}</span></div>
           <h3>${esc(r.title)}</h3>
           <div class="when">${esc(K3.HZ_CATEGORY[r.category]?.label || "")}, ${esc(r.areas?.name || "lokasi lain")}. Dikirim ${fmtDateTime(r.created_at)}</div>
-        </a>`).join("") : `<div class="panel empty">Anda belum pernah mengirim laporan. Setiap laporan membantu mencegah kecelakaan.</div>`;
+        </a>`).join("") : (queued.length ? "" : `<div class="panel empty">Anda belum pernah mengirim laporan. Setiap laporan membantu mencegah kecelakaan.</div>`));
       }
       $("mine-list").addEventListener("click", (e) => {
         const a = e.target.closest("[data-open]");

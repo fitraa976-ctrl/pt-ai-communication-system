@@ -122,11 +122,15 @@
   }
 
   async function signOut(reason) {
+    const uid = (await sb.auth.getSession()).data?.session?.user?.id;
+    const pending = uid ? await outbox.count(uid) : 0;
+    if (pending && !window.confirm(`Masih ada ${pending} kiriman yang menunggu sinyal (laporan bahaya atau check-in). Jika keluar sekarang, kiriman itu dihapus dari HP ini. Tetap keluar?`)) return;
+    if (uid) await outbox.clear(uid);
     const { error } = await sb.auth.signOut();
     if (error) await sb.auth.signOut({ scope: "local" }); // tetap keluar walau offline
     try {
       Object.keys(localStorage)
-        .filter((k) => k === "ptai-profile" || k.startsWith("ptai-offline-darurat-"))
+        .filter((k) => k === "ptai-profile" || k.startsWith("ptai-offline-"))
         .forEach((k) => localStorage.removeItem(k));
     } catch (_) {}
     go("index.html" + (reason ? `?pesan=${reason}` : ""));
@@ -231,7 +235,7 @@
         <div class="topbar-inner">
           <a class="brand" href="${root()}${HOME[profile.role]}">
             <span class="brand-mark">${LOGO}</span>
-            <span class="brand-name">PT AI Communication<span>Komunikasi K3</span></span>
+            <span class="brand-name">PT AI Energi Nusantara<span>Portal K3</span></span>
           </a>
           <div class="user-menu">
             <button class="user-btn" type="button" aria-haspopup="true" aria-expanded="false">
@@ -279,7 +283,9 @@
     }
     header.querySelectorAll("[data-install]").forEach((b) => b.addEventListener("click", promptInstall));
     updateInstallUI();
+    outboxUser = profile.id;
     if (profile.offline) return; // badge butuh internet; halaman menampilkan pesan offline sendiri
+    flushOutbox();
     if (profile.role === "employee") refreshInboxBadge();
     if (profile.role === "hse") refreshHazardBadge();
   }
@@ -443,7 +449,81 @@
     return area.some((p) => rel.startsWith(p)) ? rel : null;
   }
 
+  // ---------- Kotak keluar: kiriman yang menunggu sinyal (lokasi terpencil) ----------
+  // Disimpan di IndexedDB perangkat ini, per pengguna. Isi: laporan bahaya (+ foto) dan check-in shift.
+  const outbox = (() => {
+    let dbp = null;
+    const open = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open("ptai-outbox", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("items", { keyPath: "id", autoIncrement: true });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    }));
+    const tx = async (mode, fn) => {
+      const db = await open();
+      return new Promise((res, rej) => {
+        const t = db.transaction("items", mode);
+        const out = fn(t.objectStore("items"));
+        t.oncomplete = () => res(out && "result" in out ? out.result : undefined);
+        t.onerror = () => rej(t.error);
+      });
+    };
+    return {
+      async add(item) { return tx("readwrite", (st) => st.add({ ...item, created_at: item.created_at || new Date().toISOString() })); },
+      async list(owner) {
+        try { return ((await tx("readonly", (st) => st.getAll())) || []).filter((x) => x.owner === owner); } catch (_) { return []; }
+      },
+      async remove(id) { return tx("readwrite", (st) => st.delete(id)); },
+      async count(owner) { return (await this.list(owner)).length; },
+      async clear(owner) { for (const x of await this.list(owner)) await this.remove(x.id); },
+    };
+  })();
+
+  let outboxUser = null;
+  let flushing = false;
+  async function sendItem(item) {
+    if (item.kind === "checkin") {
+      const { error } = await sb.rpc("shift_checkin", { p_status: item.payload.status, p_at: item.created_at });
+      return { error };
+    }
+    if (item.kind === "hazard") {
+      const { data, error } = await sb.rpc("submit_hazard_report", { p: { ...item.payload, reported_at: item.created_at } });
+      if (error) return { error };
+      for (let i = 0; i < (item.photos || []).length; i++) {
+        const path = `${data.id}/foto-${i + 1}.jpg`;
+        const up = await sb.storage.from("hazard-photos").upload(path, item.photos[i], { contentType: "image/jpeg" });
+        if (!up.error) await sb.from("hazard_report_photos").insert({ report_id: data.id, path });
+      }
+      return { data };
+    }
+    return {};
+  }
+  // Kirim semua kiriman tertunda milik pengguna yang sedang login
+  async function flushOutbox() {
+    if (!outboxUser || flushing || !navigator.onLine) return;
+    flushing = true;
+    let sent = 0;
+    try {
+      for (const item of await outbox.list(outboxUser)) {
+        const { error } = await sendItem(item);
+        if (error && isNetworkError(error)) break; // sinyal masih lemah: coba lagi nanti
+        await outbox.remove(item.id);
+        if (error) toast(`Kiriman tertunda gagal: ${error.message}`, "error");
+        else sent++;
+      }
+    } catch (_) { /* coba lagi nanti */ }
+    flushing = false;
+    if (sent) {
+      toast(sent === 1 ? "1 kiriman tertunda berhasil terkirim." : `${sent} kiriman tertunda berhasil terkirim.`);
+      window.dispatchEvent(new CustomEvent("ptai-outbox-sent", { detail: { sent } }));
+    }
+  }
+  window.addEventListener("online", () => setTimeout(flushOutbox, 1500));
+  setInterval(flushOutbox, 60000); // sinyal lemah: coba lagi tiap menit
+
   window.App = {
+    outbox,
+    flushOutbox,
     canInstall,
     promptInstall,
     cachedProfile,

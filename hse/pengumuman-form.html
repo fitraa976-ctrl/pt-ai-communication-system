@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Buat Pengumuman — PT AI Communication System</title>
+  <title>Buat Pengumuman — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -63,13 +63,14 @@
         <h2>Penerima</h2>
         <div class="choice-grid" style="margin-bottom:1rem">
           <label class="choice"><input type="radio" name="target_mode" value="all"><span><strong>Semua karyawan aktif</strong><small>Seluruh pekerja menerima pengumuman ini.</small></span></label>
-          <label class="choice"><input type="radio" name="target_mode" value="group" checked><span><strong>Pilih kelompok</strong><small>Berdasarkan department, area, shift, atau orang tertentu.</small></span></label>
+          <label class="choice"><input type="radio" name="target_mode" value="group" checked><span><strong>Pilih kelompok</strong><small>Berdasarkan department, area, shift, kontraktor, atau orang tertentu.</small></span></label>
         </div>
         <div id="group-fields">
-          <p class="small muted">Dalam satu kelompok cukup salah satu cocok. Antar kelompok harus cocok semua. Contoh: Area Produksi B + Shift 3 = pekerja Area Produksi B yang masuk Shift 3. Karyawan yang akunnya HSE atau Administrator tidak dihitung sebagai penerima.</p>
+          <p class="small muted">Dalam satu kelompok cukup salah satu cocok. Antar kelompok harus cocok semua. Misalnya Stasiun Pengumpul SP-2 + Shift Malam = pekerja SP-2 yang masuk Shift Malam. Karyawan yang akunnya HSE atau Administrator tidak dihitung sebagai penerima.</p>
           <div class="target-group"><h3>Department</h3><div class="check-list" id="t-dept"></div></div>
           <div class="target-group"><h3>Area kerja</h3><div class="check-list" id="t-area"></div></div>
           <div class="target-group"><h3>Shift</h3><div class="check-list" id="t-shift"></div></div>
+          <div class="target-group"><h3>Kontraktor</h3><div class="check-list" id="t-con"></div></div>
           <div class="target-group">
             <h3>Tambahan orang tertentu</h3>
             <div class="input-row">
@@ -88,6 +89,7 @@
         <div class="choice-grid" id="confirm-choice" style="margin-bottom:1rem">
           <label class="choice"><input type="radio" name="confirm" value="phrase" checked><span><strong>Wajib ketik frasa</strong><small>Pekerja mengetik frasa yang ada di isi pengumuman. Cocok untuk instruksi dan Safety Alert.</small></span></label>
           <label class="choice"><input type="radio" name="confirm" value="open"><span><strong>Cukup dibuka</strong><small>Dianggap selesai saat pekerja membuka pengumuman. Cocok untuk info rutin.</small></span></label>
+          <label class="choice"><input type="radio" name="confirm" value="muster"><span><strong>Apel darurat</strong><small>Pekerja menekan tombol "Saya sudah di titik kumpul". Jumlah yang hadir tampil langsung di halaman detail. Untuk simulasi atau keadaan darurat.</small></span></label>
         </div>
         <div class="field" id="phrase-field">
           <label for="phrase">Frasa konfirmasi</label>
@@ -144,15 +146,16 @@
       let pendingFiles = [];
       let selEmployees = [];
 
-      const [cats, emps, d, a, s, staff] = await Promise.all([
+      const [cats, emps, d, a, s, staff, con] = await Promise.all([
         sb.from("categories").select("id, name, is_active").order("id"),
-        sb.from("employees").select("id, nik, full_name, status, department_id, area_id, shift_id, position").order("full_name"),
+        sb.from("employees").select("id, nik, full_name, status, department_id, area_id, shift_id, contractor_id, position").order("full_name"),
         sb.from("departments").select("id, name, is_active").order("name"),
         sb.from("areas").select("id, name, is_active").order("name"),
         sb.from("shifts").select("id, name, is_active").order("name"),
         sb.from("profiles").select("employee_id, role").in("role", ["hse", "admin"]),
+        sb.from("contractors").select("id, name, is_active").order("name"),
       ]);
-      const master = { depts: d.data || [], areas: a.data || [], shifts: s.data || [] };
+      const master = { depts: d.data || [], areas: a.data || [], shifts: s.data || [], contractors: con.data || [] };
       // Karyawan yang akunnya HSE/Admin adalah pengirim, bukan penerima (sama dengan aturan di database)
       const staffIds = new Set((staff.data || []).map((x) => x.employee_id).filter(Boolean));
       const employees = (emps.data || []).filter((e) => !staffIds.has(e.id));
@@ -186,6 +189,7 @@
       checks("t-dept", master.depts, "department");
       checks("t-area", master.areas, "area");
       checks("t-shift", master.shifts, "shift");
+      checks("t-con", master.contractors, "contractor");
       selEmployees = targets.filter((t) => t.target_type === "employee").map((t) => t.target_id);
       $("emp-options").innerHTML = employees.filter((e) => e.status === "Aktif")
         .map((e) => `<option value="${esc(e.nik)} — ${esc(e.full_name)}"></option>`).join("");
@@ -223,6 +227,7 @@
           departments: checkedIds("t-dept"),
           areas: checkedIds("t-area"),
           shifts: checkedIds("t-shift"),
+          contractors: checkedIds("t-con"),
           employees: selEmployees,
         };
       }
@@ -268,12 +273,20 @@
         updateCount();
       });
       document.querySelectorAll("input[name=target_mode]").forEach((x) => x.addEventListener("change", updateCount));
-      ["t-dept", "t-area", "t-shift"].forEach((box) => $(box).addEventListener("change", updateCount));
+      ["t-dept", "t-area", "t-shift", "t-con"].forEach((box) => $(box).addEventListener("change", updateCount));
 
       // ---------- Konfirmasi ----------
       function syncConfirm() {
-        const phrase = document.querySelector("input[name=confirm]:checked").value === "phrase";
-        $("phrase-field").classList.toggle("hidden", !phrase);
+        const type = document.querySelector("input[name=confirm]:checked").value;
+        $("phrase-field").classList.toggle("hidden", type !== "phrase");
+        // Apel darurat: otomatis prioritas tinggi dan kategori Apel Darurat
+        if (type === "muster" && !published) {
+          const hi = document.querySelector("input[name=priority][value=HIGH]");
+          if (hi) hi.checked = true;
+          const catSel = $("category");
+          const opt = catSel && [...catSel.options].find((o) => /apel darurat/i.test(o.textContent));
+          if (opt) catSel.value = opt.value;
+        }
       }
       document.querySelectorAll("input[name=confirm]").forEach((x) => x.addEventListener("change", syncConfirm));
       $("phrase-insert").addEventListener("click", () => {
@@ -398,6 +411,7 @@
               ...sel.departments.map((x) => ({ announcement_id: annId, target_type: "department", target_id: x })),
               ...sel.areas.map((x) => ({ announcement_id: annId, target_type: "area", target_id: x })),
               ...sel.shifts.map((x) => ({ announcement_id: annId, target_type: "shift", target_id: x })),
+              ...sel.contractors.map((x) => ({ announcement_id: annId, target_type: "contractor", target_id: x })),
               ...sel.employees.map((x) => ({ announcement_id: annId, target_type: "employee", target_id: x })),
             ];
             if (rows.length) {

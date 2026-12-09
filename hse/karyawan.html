@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Data Karyawan — PT AI Communication System</title>
+  <title>Data Karyawan — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -37,6 +37,7 @@
         <select id="f-dept" aria-label="Saring department"><option value="">Semua department</option></select>
         <select id="f-area" aria-label="Saring area"><option value="">Semua area</option></select>
         <select id="f-shift" aria-label="Saring shift"><option value="">Semua shift</option></select>
+        <select id="f-company" aria-label="Saring perusahaan"><option value="">Semua perusahaan</option></select>
         <select id="f-status" aria-label="Saring status">
           <option value="Aktif">Karyawan aktif</option>
           <option value="Nonaktif">Karyawan nonaktif</option>
@@ -100,6 +101,10 @@
             <select id="emp-shift"></select>
           </div>
           <div class="field">
+            <label for="emp-company">Perusahaan</label>
+            <select id="emp-company"></select>
+          </div>
+          <div class="field">
             <label for="emp-join">Tanggal mulai bekerja</label>
             <input id="emp-join" type="date">
           </div>
@@ -157,7 +162,8 @@
         document.querySelector("th.col-actions").remove();
       }
 
-      let employees = [], depts = [], areas = [], shifts = [], accounts = [], photos = {};
+      let employees = [], depts = [], areas = [], shifts = [], accounts = [], photos = {}, contractors = [];
+      const OWN = "PT AI Energi Nusantara";
       let editing = null;
       let newPhoto = null;
 
@@ -166,18 +172,19 @@
       );
 
       async function load() {
-        const [e, d, a, s, p] = await Promise.all([
+        const [e, d, a, s, p, c] = await Promise.all([
           sb.from("employees").select("*").order("full_name"),
           sb.from("departments").select("id, name, is_active").order("name"),
           sb.from("areas").select("id, name, is_active").order("name"),
           sb.from("shifts").select("id, name, start_time, end_time, is_active").order("name"),
           sb.from("profiles").select("employee_id, nik, is_active"),
+          sb.from("contractors").select("id, name, is_active").order("name"),
         ]);
         if (e.error || d.error || a.error || s.error) {
           $("rows").innerHTML = `<tr><td colspan="8"><div class="notice error">Data gagal dimuat. Muat ulang halaman.</div></td></tr>`;
           return;
         }
-        employees = e.data; depts = d.data; areas = a.data; shifts = s.data; accounts = p.data || [];
+        employees = e.data; depts = d.data; areas = a.data; shifts = s.data; accounts = p.data || []; contractors = c.data || [];
         fillFilters();
         photos = await App.photoUrls(employees.map((x) => x.photo_path));
         render();
@@ -186,11 +193,12 @@
       const nameOf = (list, id) => list.find((x) => x.id === id)?.name || "–";
 
       function fillFilters() {
-        const keep = { d: $("f-dept").value, a: $("f-area").value, s: $("f-shift").value };
+        const keep = { d: $("f-dept").value, a: $("f-area").value, s: $("f-shift").value, c: $("f-company").value };
+        $("f-company").innerHTML = `<option value="">Semua perusahaan</option><option value="own">${OWN} (karyawan sendiri)</option>` + contractors.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
         $("f-dept").innerHTML = `<option value="">Semua department</option>` + depts.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
         $("f-area").innerHTML = `<option value="">Semua area</option>` + areas.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
         $("f-shift").innerHTML = `<option value="">Semua shift</option>` + shifts.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
-        $("f-dept").value = keep.d; $("f-area").value = keep.a; $("f-shift").value = keep.s;
+        $("f-dept").value = keep.d; $("f-area").value = keep.a; $("f-shift").value = keep.s; $("f-company").value = keep.c;
       }
 
       function avatar(emp) {
@@ -219,6 +227,9 @@
           if (fd && x.department_id !== fd) return false;
           if (fa && x.area_id !== fa) return false;
           if (fs && x.shift_id !== fs) return false;
+          const fc = $("f-company").value;
+          if (fc === "own" && x.contractor_id) return false;
+          if (fc && fc !== "own" && x.contractor_id !== Number(fc)) return false;
           if (q && !`${x.nik} ${x.full_name} ${x.position || ""}`.toLowerCase().includes(q)) return false;
           return true;
         });
@@ -239,7 +250,7 @@
           const shift = shifts.find((s) => s.id === x.shift_id);
           return `<tr class="${x.status === "Aktif" ? "" : "inactive"}">
             <td data-label="Karyawan"><div class="person">${avatar(x)}<div><strong>${esc(x.full_name)}</strong><small class="nik">${esc(x.nik)}</small></div></div></td>
-            <td data-label="Jabatan">${esc(x.position || "–")}</td>
+            <td data-label="Jabatan"><div>${esc(x.position || "–")}${x.contractor_id ? `<small class="company-tag">${esc(nameOf(contractors, x.contractor_id))}</small>` : ""}</div></td>
             <td data-label="Department">${esc(nameOf(depts, x.department_id))}</td>
             <td data-label="Area">${esc(nameOf(areas, x.area_id))}</td>
             <td data-label="Shift">${esc(shift ? shift.name : "–")}</td>
@@ -250,7 +261,7 @@
         }).join("");
       }
 
-      ["q", "f-dept", "f-area", "f-shift", "f-status"].forEach((id) => $(id).addEventListener("input", render));
+      ["q", "f-dept", "f-area", "f-shift", "f-company", "f-status"].forEach((id) => $(id).addEventListener("input", render));
 
       if (!canEdit) { await load(); return; }
 
@@ -284,6 +295,9 @@
         $("emp-dept").innerHTML = options(depts, emp?.department_id);
         $("emp-area").innerHTML = options(areas, emp?.area_id);
         $("emp-shift").innerHTML = options(shifts, emp?.shift_id, { optional: true });
+        $("emp-company").innerHTML = `<option value="">${OWN} (karyawan sendiri)</option>` +
+          contractors.filter((x) => x.is_active || x.id === emp?.contractor_id).map((x) => `<option value="${x.id}">${esc(x.name)} (kontraktor)</option>`).join("");
+        $("emp-company").value = emp?.contractor_id || "";
         $("emp-dept").value = emp?.department_id || "";
         $("emp-area").value = emp?.area_id || "";
         $("emp-shift").value = emp?.shift_id || "";
@@ -329,6 +343,7 @@
           department_id: Number($("emp-dept").value) || null,
           area_id: Number($("emp-area").value) || null,
           shift_id: Number($("emp-shift").value) || null,
+          contractor_id: Number($("emp-company").value) || null,
           join_date: $("emp-join").value || null,
           phone: $("emp-phone").value.trim() || null,
           email: $("emp-email").value.trim() || null,

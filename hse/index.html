@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dashboard HSE — PT AI Communication System</title>
+  <title>Dashboard HSE — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -30,6 +30,11 @@
 
     <div id="highlights"><div class="hl-skel" aria-hidden="true"></div></div>
     <div class="stats" id="stats"><div class="loading">Memuat…</div></div>
+    <section class="panel" id="ci-panel" style="margin-bottom:1rem">
+      <div class="page-head" style="margin-bottom:.5rem"><div><h2 style="margin:0">Check-in shift hari ini</h2><p class="muted small" id="ci-sub" style="margin:.2rem 0 0"></p></div></div>
+      <div id="ci-eval"></div>
+      <div class="table-wrap"><table class="data"><thead><tr><th>Area</th><th>Sudah check-in</th><th>Belum</th><th>Perlu evaluasi</th></tr></thead><tbody id="ci-rows"><tr><td colspan="4" class="loading">Memuat…</td></tr></tbody></table></div>
+    </section>
     <section class="panel" id="hz-panel" style="margin-bottom:1rem">
       <div class="page-head" style="margin-bottom:.5rem"><div><h2 style="margin:0">Laporan bahaya terbuka</h2></div><a class="btn small secondary" href="bahaya.html">Semua laporan</a></div>
       <div class="table-wrap"><table class="data"><thead><tr><th>Laporan</th><th>Risiko</th><th>Status</th><th>Masuk</th></tr></thead><tbody id="hz-rows"><tr><td colspan="4" class="loading">Memuat…</td></tr></tbody></table></div>
@@ -51,6 +56,14 @@
         </div>
       </section>
     </div>
+
+    <section class="panel" style="margin-top:1rem">
+      <h2>Tenaga kerja per perusahaan</h2>
+      <div class="table-wrap">
+        <table class="data"><thead><tr><th>Perusahaan</th><th>Karyawan aktif</th><th>Sudah punya akun</th><th>Check-in hari ini</th></tr></thead>
+        <tbody id="by-company"></tbody></table>
+      </div>
+    </section>
 
     <section class="panel" style="margin-top:1rem">
       <div class="page-head" style="margin-bottom:.5rem">
@@ -79,8 +92,9 @@
       document.getElementById("hello").textContent = `Halo, ${me.full_name.split(" ")[0]}`;
 
       const since = new Date(); since.setMonth(since.getMonth() - 5, 1); since.setHours(0, 0, 0, 0);
-      const [emp, prof, ann, rec, hz, al, hzRecent, hzStory] = await Promise.all([
-        sb.from("employees").select("id, status, departments(name), areas(name), shifts(name)"),
+      const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+      const [emp, prof, ann, rec, hz, al, hzRecent, hzStory, ci] = await Promise.all([
+        sb.from("employees").select("id, full_name, status, area_id, shift_id, contractor_id, departments(name), areas(name), shifts(name), contractors(name)"),
         sb.from("profiles").select("employee_id, role, is_active"),
         sb.from("announcements").select("id, title, priority, confirm_type, status, expires_at, published_at").eq("status", "published").order("published_at", { ascending: false }),
         sb.from("announcement_recipients").select("announcement_id, opened_at, confirmed_at"),
@@ -88,6 +102,7 @@
         sb.from("safety_alerts").select("id, starts_at, ends_at").gt("ends_at", new Date().toISOString()),
         sb.from("hazard_reports").select("created_at, is_anonymous").gte("created_at", since.toISOString()),
         sb.from("hazard_reports").select("title, corrective_action, created_at, closed_at, areas(name)").eq("status", "selesai").not("closed_at", "is", null).order("closed_at", { ascending: false }).limit(1),
+        sb.from("shift_checkins").select("id, employee_id, status, checked_at, handled_at, handled_by_name").eq("shift_date", today),
       ]);
       const hzOpen = hz.data || [];
       const sevOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
@@ -169,6 +184,64 @@
           <td data-label="Karyawan aktif">${list.length}</td>
           <td data-label="Shift terbanyak">${esc(top[0])} (${top[1]})</td></tr>`;
       }).join("");
+
+      // ---------- Check-in shift hari ini ----------
+      const staffIds = new Set((prof.data || []).filter((p) => p.role !== "employee").map((p) => p.employee_id));
+      const crew = active.filter((e) => !staffIds.has(e.id)); // pekerja lapangan (tanpa akun HSE/admin)
+      const checks = ci.data || [];
+      const byEmp = new Map(checks.map((c) => [c.employee_id, c]));
+      const fmtTime = (v) => new Date(v).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+      function renderCheckins() {
+        const done = crew.filter((e) => byEmp.has(e.id)).length;
+        const evalList = crew.filter((e) => byEmp.get(e.id)?.status === "evaluasi")
+          .sort((a, b) => Boolean(byEmp.get(a.id).handled_at) - Boolean(byEmp.get(b.id).handled_at));
+        document.getElementById("ci-sub").textContent = `${done} dari ${crew.length} pekerja sudah check-in. ${evalList.filter((e) => !byEmp.get(e.id).handled_at).length} perlu ditemui.`;
+        document.getElementById("ci-eval").innerHTML = evalList.length ? `<div class="ci-eval-list">${evalList.map((e) => {
+          const c = byEmp.get(e.id);
+          return `<div class="ci-eval ${c.handled_at ? "handled" : ""}">
+            <div><b>${esc(e.full_name)}</b><span>${esc([e.areas?.name, e.shifts?.name, e.contractors?.name].filter(Boolean).join(", "))}. Memilih Perlu evaluasi pukul ${fmtTime(c.checked_at)}.</span></div>
+            ${c.handled_at ? `<span class="badge green">Ditemui ${esc(c.handled_by_name || "HSE")} ${fmtTime(c.handled_at)}</span>` : `<button class="btn small" type="button" data-handle="${c.id}">Sudah ditemui</button>`}
+          </div>`;
+        }).join("")}</div>` : "";
+        const areasMap = new Map();
+        for (const e of crew) {
+          const k = e.areas?.name || "Belum ditentukan";
+          if (!areasMap.has(k)) areasMap.set(k, { n: 0, done: 0, ev: 0 });
+          const x = areasMap.get(k); x.n++;
+          const c = byEmp.get(e.id);
+          if (c) { x.done++; if (c.status === "evaluasi") x.ev++; }
+        }
+        document.getElementById("ci-rows").innerHTML = crew.length ? [...areasMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, x]) => `<tr>
+          <td data-label="Area">${esc(name)}</td>
+          <td data-label="Sudah check-in"><div><div class="progress"><span style="width:${Math.round(x.done / x.n * 100)}%"></span></div><div class="progress-text">${x.done} dari ${x.n}</div></div></td>
+          <td data-label="Belum">${x.n - x.done}</td>
+          <td data-label="Perlu evaluasi">${x.ev ? `<span class="badge yellow">${x.ev}</span>` : "0"}</td></tr>`).join("") : `<tr><td colspan="4" class="empty">Belum ada pekerja aktif.</td></tr>`;
+      }
+      renderCheckins();
+      document.getElementById("ci-eval").addEventListener("click", async (ev) => {
+        const b = ev.target.closest("[data-handle]");
+        if (!b) return;
+        b.disabled = true;
+        const { data, error } = await sb.rpc("handle_checkin", { p_id: Number(b.dataset.handle) });
+        if (error) { b.disabled = false; App.toast(error.message, "error"); return; }
+        byEmp.set(data.employee_id, data);
+        App.toast("Tercatat sudah ditemui.");
+        renderCheckins();
+      });
+
+      // ---------- Tenaga kerja per perusahaan ----------
+      const companies = new Map();
+      for (const e of active) {
+        const k = e.contractors?.name || "PT AI Energi Nusantara";
+        if (!companies.has(k)) companies.set(k, []);
+        companies.get(k).push(e);
+      }
+      document.getElementById("by-company").innerHTML = [...companies.entries()]
+        .sort((a, b) => (a[0] === "PT AI Energi Nusantara" ? -1 : b[0] === "PT AI Energi Nusantara" ? 1 : b[1].length - a[1].length))
+        .map(([name, list]) => `<tr><td data-label="Perusahaan">${esc(name)}${name === "PT AI Energi Nusantara" ? ` <span class="muted small">(karyawan sendiri)</span>` : ` <span class="muted small">(kontraktor)</span>`}</td>
+          <td data-label="Karyawan aktif">${list.length}</td>
+          <td data-label="Sudah punya akun">${list.filter((e) => withAccount.has(e.id)).length}</td>
+          <td data-label="Check-in hari ini">${list.filter((e) => byEmp.has(e.id)).length}</td></tr>`).join("");
     })();
   </script>
 </body>

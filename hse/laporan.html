@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Laporan Komunikasi K3 — PT AI Communication System</title>
+  <title>Laporan Komunikasi K3 — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -59,6 +59,7 @@
         <button role="tab" data-g="area" aria-selected="true">Area kerja</button>
         <button role="tab" data-g="dept" aria-selected="false">Department</button>
         <button role="tab" data-g="shift" aria-selected="false">Shift</button>
+        <button role="tab" data-g="company" aria-selected="false">Perusahaan</button>
         <button role="tab" data-g="cat" aria-selected="false">Kategori</button>
       </div>
       <div class="table-wrap">
@@ -97,7 +98,7 @@
       const [ann, rec, emp, cats] = await Promise.all([
         sb.from("announcements").select("id, title, priority, confirm_type, status, expires_at, published_at, category_id").neq("status", "draft"),
         sb.from("announcement_recipients").select("announcement_id, employee_id, delivered_at, opened_at, confirmed_at, wrong_attempts"),
-        sb.from("employees").select("id, nik, full_name, status, departments(name), areas(name), shifts(name)"),
+        sb.from("employees").select("id, nik, full_name, status, departments(name), areas(name), shifts(name), contractors(name)"),
         sb.from("categories").select("id, name").order("name"),
       ]);
       if (ann.error || rec.error || emp.error) {
@@ -166,6 +167,7 @@
             ...r, a, e, _done: !!doneAt,
             _ms: doneAt ? new Date(doneAt) - new Date(r.delivered_at) : null,
             area: e.areas?.name, dept: e.departments?.name, shift: e.shifts?.name, cat: catName(a.category_id),
+            company: e.contractors?.name || "PT AI Energi Nusantara (karyawan sendiri)",
           };
         });
         return { anns, rows };
@@ -175,6 +177,7 @@
         area: { label: "Area kerja", key: (r) => r.area },
         dept: { label: "Department", key: (r) => r.dept },
         shift: { label: "Shift", key: (r) => r.shift },
+        company: { label: "Perusahaan", key: (r) => r.company },
         cat: { label: "Kategori", key: (r) => r.cat },
       };
       let gkind = "area";
@@ -310,7 +313,7 @@
                   status: Ann.displayStatus(a).label, pub: Ann.xlDate(a.published_at), total: rs.length, done: d, pct: rs.length ? d / rs.length : 0 };
               }),
             },
-            gsheet("area"), gsheet("dept"), gsheet("shift"), gsheet("cat"),
+            gsheet("area"), gsheet("dept"), gsheet("shift"), gsheet("company"), gsheet("cat"),
             {
               name: "Detail", title: "Detail penerimaan", subtitle: sub,
               columns: [

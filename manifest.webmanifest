@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "PT AI Communication — Portal K3",
+  "name": "PT AI Energi Nusantara — Portal K3",
   "short_name": "Portal K3",
-  "description": "Portal K3 dan komunikasi keselamatan kerja PT AI Communication: pengumuman, lapor bahaya, P5M, dan info darurat.",
+  "description": "Portal K3 dan komunikasi keselamatan kerja PT AI Energi Nusantara: pengumuman, lapor bahaya, P5M, dan info darurat.",
   "lang": "id",
   "start_url": "./index.html?source=pwa",
   "scope": "./",

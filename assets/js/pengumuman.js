@@ -13,6 +13,7 @@
   const CONFIRM = {
     phrase: "Wajib ketik frasa",
     open: "Cukup dibuka",
+    muster: "Apel darurat (lapor hadir di titik kumpul)",
   };
 
   const FILES_BUCKET = "announcement-files";
@@ -54,10 +55,11 @@
     const by = (type) => targets.filter((t) => t.target_type === type).map((t) => t.target_id);
     const names = (list, ids) => ids.map((id) => list.find((x) => x.id === id)?.name || `#${id}`).join(" / ");
     const parts = [];
-    const d = by("department"), ar = by("area"), s = by("shift"), e = by("employee");
+    const d = by("department"), ar = by("area"), s = by("shift"), e = by("employee"), c = by("contractor");
     if (d.length) parts.push(`Department ${names(master.depts, d)}`);
     if (ar.length) parts.push(`Area ${names(master.areas, ar)}`);
     if (s.length) parts.push(`${names(master.shifts, s)}`);
+    if (c.length) parts.push(`Kontraktor ${names(master.contractors || [], c)}`);
     let text = parts.join(", ");
     if (e.length) text += (text ? " + " : "") + `${e.length} orang`;
     return text || "Belum ditentukan";
@@ -67,13 +69,15 @@
   function resolveRecipients(employees, sel) {
     const active = employees.filter((e) => e.status === "Aktif");
     if (sel.all) return active;
-    const hasD = sel.departments.length, hasA = sel.areas.length, hasS = sel.shifts.length;
-    const group = hasD || hasA || hasS;
+    const cons = sel.contractors || [];
+    const hasD = sel.departments.length, hasA = sel.areas.length, hasS = sel.shifts.length, hasC = cons.length;
+    const group = hasD || hasA || hasS || hasC;
     return active.filter((e) =>
       (group &&
         (!hasD || sel.departments.includes(e.department_id)) &&
         (!hasA || sel.areas.includes(e.area_id)) &&
-        (!hasS || sel.shifts.includes(e.shift_id))) ||
+        (!hasS || sel.shifts.includes(e.shift_id)) &&
+        (!hasC || cons.includes(e.contractor_id))) ||
       sel.employees.includes(e.id)
     );
   }
@@ -170,7 +174,7 @@
   async function downloadXlsx(filename, sheets) {
     await loadScript(`${document.body.dataset.root || ""}assets/js/vendor/exceljs.min.js`);
     const wb = new ExcelJS.Workbook();
-    wb.creator = "PT AI Communication System";
+    wb.creator = "PT AI Energi Nusantara";
     for (const sh of sheets) {
       const ws = wb.addWorksheet(sh.name.slice(0, 31), { views: [{ state: "frozen", ySplit: sh.title ? 3 : 1 }] });
       let start = 1;

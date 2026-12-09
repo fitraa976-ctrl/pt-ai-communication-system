@@ -12,8 +12,10 @@
   };
 
   const HZ_CATEGORY = {
-    kondisi: { label: "Kondisi tidak aman", hint: "Peralatan rusak, lantai licin, kabel terkelupas, APAR terhalang." },
-    perilaku: { label: "Tindakan tidak aman", hint: "Tidak memakai APD, melanggar prosedur, bercanda di area mesin." },
+    kondisi: { label: "Kondisi tidak aman", hint: "Peralatan rusak, jalur evakuasi terhalang, kabel terkelupas, APAR terhalang." },
+    perilaku: { label: "Tindakan tidak aman", hint: "Tidak memakai APD, bekerja tanpa izin kerja, melanggar prosedur." },
+    kebocoran: { label: "Kebocoran / tumpahan", hint: "Minyak, kondensat, bahan kimia, atau fluida menetes dan tumpah." },
+    gas: { label: "Api / gas berbahaya", hint: "Bau gas, detektor H2S atau LEL berbunyi, percikan api, asap." },
     nearmiss: { label: "Hampir celaka", hint: "Kejadian yang hampir menimbulkan cedera atau kerusakan." },
     kecelakaan: { label: "Kecelakaan / cedera", hint: "Sudah terjadi cedera, sakit, atau kerusakan aset." },
   };

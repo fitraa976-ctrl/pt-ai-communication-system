@@ -36,7 +36,7 @@
 }
 
 /* =====================================================
-   PT AI Communication System — gaya tampilan
+   PT AI Energi Nusantara — gaya tampilan
    Warna mengikuti rambu keselamatan (ISO 7010):
    hijau = kondisi aman, merah = bahaya/larangan, kuning = peringatan
    ===================================================== */
@@ -1572,3 +1572,67 @@ a { color: var(--green-dark); }
   background: linear-gradient(125deg, #0b1222 0%, #123f3c 60%, #065f46 100%); opacity: 0.85;
 }
 @media (max-width: 720px) { .hl-skel { height: 300px; border-radius: 16px; } }
+
+/* =====================================================
+   Kartu "Mulai shift" (Beranda pekerja)
+   ===================================================== */
+.shift-card {
+  background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 18px;
+  padding: 1.15rem 1.2rem 1rem; margin: 0 0 1.1rem; position: relative; overflow: hidden;
+  box-shadow: 0 12px 28px -22px rgba(15, 23, 42, 0.45);
+}
+.shift-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: linear-gradient(180deg, #f59e0b, #10b981); }
+.shift-card.done::before { background: #10b981; }
+.shift-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
+.shift-head h2 { margin: 0; font-size: 1.3rem; letter-spacing: -0.02em; }
+.shift-sub { margin: 0.85rem 0 0.5rem; font-size: 0.95rem; color: #334155; }
+.shift-card .alert-list { margin-bottom: 0.5rem; }
+.shift-assembly {
+  display: flex; gap: 0.5rem; align-items: flex-start; margin: 0.6rem 0 0.2rem; padding: 0.6rem 0.75rem;
+  background: #ecfeff; border-radius: 12px; color: #155e75; font-size: 0.92rem;
+}
+.shift-assembly svg { flex: none; margin-top: 2px; }
+.shift-ask { margin: 1rem 0 0.6rem; font-weight: 700; }
+.shift-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.shift-actions .btn { width: 100%; justify-content: center; min-height: 48px; }
+.shift-status { margin: 1rem 0 0.2rem; padding: 0.75rem 0.9rem; border-radius: 12px; display: grid; gap: 0.2rem; }
+.shift-status b { font-size: 0.98rem; }
+.shift-status span { font-size: 0.88rem; }
+.shift-status.ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+.shift-status.warn { background: #fffbeb; color: #78350f; border: 1px solid #fcd34d; }
+.shift-note { margin: 0.75rem 0 0; font-size: 0.8rem; color: #64748b; }
+@media (max-width: 420px) { .shift-actions { grid-template-columns: 1fr; } }
+
+/* Dashboard HSE: daftar Perlu evaluasi */
+.ci-eval-list { display: grid; gap: 0.5rem; margin-bottom: 0.9rem; }
+.ci-eval {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
+  padding: 0.7rem 0.85rem; border-radius: 12px; background: #fffbeb; border: 1px solid #fcd34d;
+}
+.ci-eval > div { display: grid; gap: 0.1rem; }
+.ci-eval span { font-size: 0.86rem; color: #78350f; }
+.ci-eval.handled { background: #f8fafc; border-color: var(--line); }
+.ci-eval.handled span { color: #64748b; }
+.company-tag { display: block; margin-top: 0.15rem; font-size: 0.78rem; font-weight: 600; color: #0e7490; }
+
+/* Apel darurat (pekerja) */
+.muster-box { border: 2px solid #dc2626; background: #fef2f2; text-align: center; }
+.muster-box h2 { color: #991b1b; }
+.muster-btn {
+  width: 100%; min-height: 64px; font-size: 1.15rem; justify-content: center;
+  background: linear-gradient(180deg, #dc2626, #b91c1c); border-color: #b91c1c; color: #fff;
+}
+.muster-btn:hover { background: #991b1b; }
+
+/* Apel darurat (HSE): jumlah hadir langsung */
+.muster-live {
+  margin: 0 0 1rem; padding: 1.1rem 1.2rem; border-radius: 16px; color: #fff;
+  background: linear-gradient(125deg, #7f1d1d, #b91c1c 60%, #ea580c);
+}
+.muster-live > div:first-child { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+.muster-live b { font-size: clamp(2rem, 6vw, 2.8rem); font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.muster-live span { font-size: 1rem; opacity: 0.92; }
+.muster-live .progress.big { height: 12px; margin: 0.7rem 0; background: rgba(255, 255, 255, 0.25); }
+.muster-live .progress.big span { background: #fff; opacity: 1; }
+.muster-live p { margin: 0; font-size: 0.88rem; opacity: 0.9; }
+.confirm-box.queued { border-color: #fcd34d; background: #fffbeb; }

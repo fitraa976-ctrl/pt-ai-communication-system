@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Master Data — PT AI Communication System</title>
+  <title>Master Data — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -33,6 +33,7 @@
       <button role="tab" aria-selected="true" data-tab="departments">Department</button>
       <button role="tab" aria-selected="false" data-tab="areas">Area kerja</button>
       <button role="tab" aria-selected="false" data-tab="shifts">Shift</button>
+      <button role="tab" aria-selected="false" data-tab="contractors">Kontraktor</button>
     </div>
 
     <div class="panel flush-mobile">
@@ -93,9 +94,10 @@
         departments: { label: "department", title: "Department" },
         areas: { label: "area kerja", title: "Area kerja" },
         shifts: { label: "shift", title: "Shift" },
+        contractors: { label: "kontraktor", title: "Kontraktor" },
       };
       let tab = "departments";
-      let data = { departments: [], areas: [], shifts: [] };
+      let data = { departments: [], areas: [], shifts: [], contractors: [] };
       let usage = {};
       let editing = null;
 
@@ -104,22 +106,24 @@
       );
 
       async function load() {
-        const [d, a, s, e] = await Promise.all([
+        const [d, a, s, e, c] = await Promise.all([
           sb.from("departments").select("*").order("name"),
           sb.from("areas").select("*").order("name"),
           sb.from("shifts").select("*").order("start_time", { nullsFirst: false }),
-          sb.from("employees").select("department_id, area_id, shift_id, status").eq("status", "Aktif"),
+          sb.from("employees").select("department_id, area_id, shift_id, contractor_id, status").eq("status", "Aktif"),
+          sb.from("contractors").select("*").order("name"),
         ]);
-        if (d.error || a.error || s.error || e.error) {
+        if (d.error || a.error || s.error || e.error || c.error) {
           $("rows").innerHTML = `<tr><td><div class="notice error">Data gagal dimuat. Muat ulang halaman.</div></td></tr>`;
           return;
         }
-        data = { departments: d.data, areas: a.data, shifts: s.data };
-        usage = { departments: {}, areas: {}, shifts: {} };
+        data = { departments: d.data, areas: a.data, shifts: s.data, contractors: c.data };
+        usage = { departments: {}, areas: {}, shifts: {}, contractors: {} };
         e.data.forEach((x) => {
           usage.departments[x.department_id] = (usage.departments[x.department_id] || 0) + 1;
           usage.areas[x.area_id] = (usage.areas[x.area_id] || 0) + 1;
           usage.shifts[x.shift_id] = (usage.shifts[x.shift_id] || 0) + 1;
+          if (x.contractor_id) usage.contractors[x.contractor_id] = (usage.contractors[x.contractor_id] || 0) + 1;
         });
         render();
       }

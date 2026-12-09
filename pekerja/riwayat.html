@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Riwayat — PT AI Communication System</title>
+  <title>Riwayat — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -56,10 +56,10 @@
       function state(r) {
         const a = r.announcements;
         const done = a.confirm_type === "open" ? !!r.opened_at : !!r.confirmed_at;
-        if (done) return { key: "done", badge: `<span class="badge green">${a.confirm_type === "open" ? "Sudah dibaca" : "Dikonfirmasi"}</span>`, at: r.confirmed_at || r.opened_at };
+        if (done) return { key: "done", badge: `<span class="badge green">${a.confirm_type === "open" ? "Sudah dibaca" : a.confirm_type === "muster" ? "Hadir di titik kumpul" : "Dikonfirmasi"}</span>`, at: r.confirmed_at || r.opened_at };
         if (a.status === "archived") return { key: "archived", badge: `<span class="badge grey">Ditarik HSE</span>` };
         if (Ann.isExpired(a)) return { key: "expired", badge: `<span class="badge yellow">Kedaluwarsa, belum dikonfirmasi</span>` };
-        return { key: "pending", badge: `<span class="badge red">Belum ${a.confirm_type === "open" ? "dibaca" : "dikonfirmasi"}</span>` };
+        return { key: "pending", badge: `<span class="badge red">Belum ${a.confirm_type === "open" ? "dibaca" : a.confirm_type === "muster" ? "lapor hadir" : "dikonfirmasi"}</span>` };
       }
 
       const TABS = [["all", "Semua"], ["pending", "Belum tuntas"], ["done", "Selesai"], ["expired", "Kedaluwarsa"], ["archived", "Ditarik"]];

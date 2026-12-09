@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Inbox — PT AI Communication System</title>
+  <title>Inbox — PT AI Energi Nusantara</title>
   <meta name="theme-color" content="#0f172a">
   <!-- pwa+keamanan -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lfnblavykfvktipgmwip.supabase.co; font-src 'self'; connect-src 'self' https://lfnblavykfvktipgmwip.supabase.co wss://lfnblavykfvktipgmwip.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -68,8 +68,8 @@
         const finished = isDone(r);
         const alert = !finished && a.priority === "HIGH";
         const cta = finished
-          ? (a.confirm_type === "open" ? `Dibaca ${fmtDateTime(r.opened_at)}` : `Dikonfirmasi ${fmtDateTime(r.confirmed_at)}`)
-          : (a.confirm_type === "phrase" ? "Baca dan konfirmasi" : "Baca sekarang");
+          ? (a.confirm_type === "open" ? `Dibaca ${fmtDateTime(r.opened_at)}` : a.confirm_type === "muster" ? `Hadir di titik kumpul ${fmtDateTime(r.confirmed_at)}` : `Dikonfirmasi ${fmtDateTime(r.confirmed_at)}`)
+          : (a.confirm_type === "phrase" ? "Baca dan konfirmasi" : a.confirm_type === "muster" ? "Apel darurat: lapor hadir di titik kumpul" : "Baca sekarang");
         const fresh = !r.opened_at ? `<span class="badge blue">Baru</span>` : "";
         return `<a class="inbox-card ${a.priority} ${finished ? "done" : ""} ${alert ? "alert-high" : ""}" href="baca.html?id=${a.id}">
           <div class="row">${Ann.priorityBadge(a.priority)} <span class="badge grey">${esc(a.categories?.name || "Pengumuman")}</span> ${fresh}</div>

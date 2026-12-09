@@ -1,6 +1,6 @@
 // =====================================================
 // Service worker: membuat web bisa dipasang seperti aplikasi
-// dan halaman Darurat + Pustaka B3 tetap terbuka tanpa internet.
+// dan halaman Darurat, Pustaka B3, Beranda (check-in), serta Lapor Bahaya tetap terbuka tanpa internet.
 //
 // Aturan keamanan:
 // - Hanya file milik situs ini yang disimpan (HTML, CSS, JS, font, gambar).
@@ -10,7 +10,7 @@
 //
 // Setiap rilis: naikkan VERSION supaya semua HP mengambil file terbaru.
 // =====================================================
-const VERSION = "ptai-v7.2.0";
+const VERSION = "ptai-v8.0.0";
 
 const PRECACHE = [
   "./",
@@ -32,6 +32,8 @@ const PRECACHE = [
   "assets/img/kantor-sm.jpg",
   "pekerja/darurat.html",
   "pekerja/b3.html",
+  "pekerja/beranda.html",
+  "pekerja/lapor.html",
 ];
 
 const SCOPE = new URL("./", self.location).pathname;
