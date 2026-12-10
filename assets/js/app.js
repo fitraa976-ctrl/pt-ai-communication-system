@@ -244,7 +244,8 @@
   };
   const icon = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k] || ""}</svg>`;
 
-  const LOGO = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 3.8 9.3 9 10 5.2-.7 9-5 9-10V6l-9-4Z" fill="#059669"/><path d="M10.6 7h2.8v3.6H17v2.8h-3.6V17h-2.8v-3.6H7v-2.8h3.6V7Z" fill="#fff"/></svg>`;
+  // Emblem perusahaan (A dengan nyala api)
+  const brandLogo = () => `<img src="${root()}assets/img/logo-mark.png" alt="" width="26" height="24" decoding="async">`;
 
   // Bangun kepala halaman (logo, menu, akun)
   function renderShell(profile, current) {
@@ -260,7 +261,7 @@
         <div class="topbar-inner">
           <button class="menu-btn" type="button" aria-label="Buka menu" aria-controls="side-nav" aria-expanded="false">${icon("menu")}</button>
           <a class="brand" href="${root()}${HOME[profile.role]}">
-            <span class="brand-mark">${LOGO}</span>
+            <span class="brand-mark">${brandLogo()}</span>
             <span class="brand-name">PT AI Energi Nusantara<span>Portal K3</span></span>
           </a>
           <div class="user-menu">
@@ -291,7 +292,7 @@
     side.innerHTML = `
       <div class="side-top">
         <a class="brand side-brand" href="${root()}${HOME[profile.role]}">
-          <span class="brand-mark">${LOGO}</span>
+          <span class="brand-mark">${brandLogo()}</span>
           <span class="brand-name">PT AI Energi Nusantara<span>Portal K3</span></span>
         </a>
         <button class="side-icon-btn side-collapse" type="button" aria-label="Ciutkan menu" title="Ciutkan menu">${icon("collapse")}</button>

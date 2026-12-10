@@ -192,7 +192,7 @@
 
         $("report").innerHTML = `
           <header class="report-head">
-            <div><p class="report-org">${OWN}</p><h2>Laporan Bulanan K3: ${r.label}</h2></div>
+            <div class="report-brand"><img class="report-logo" src="../assets/img/logo-mark.png" alt=""><div><p class="report-org">${OWN}</p><h2>Laporan Bulanan K3: ${r.label}</h2></div></div>
             <p class="small muted">Disusun otomatis oleh Portal K3, ${fmtDateTime(new Date().toISOString())}, oleh ${esc(me.full_name)}. ${r.activeEmp} karyawan aktif.</p>
           </header>
           <div class="stats">

@@ -70,7 +70,7 @@
       function card(kind, area, spot, url) {
         const report = kind === "report";
         return `<article class="qr-card ${report ? "" : "muster"}">
-          <p class="qr-org">PT AI Energi Nusantara</p>
+          <p class="qr-org"><img src="../assets/img/logo-mark.png" alt="">PT AI Energi Nusantara</p>
           <h2>${report ? "Lihat bahaya? Laporkan." : "Apel darurat: lapor hadir"}</h2>
           <div class="qr-code">${qrSvg(url)}</div>
           <p class="qr-place"><b>${esc(area.name)}</b>${spot ? `<br>${esc(spot)}` : ""}</p>

@@ -1963,3 +1963,13 @@ tr.row-muted td { opacity: 0.55; }
   .ck-choice label { flex: 1; }
   .ck-choice span { min-width: 0; }
 }
+
+/* ---------- Logo perusahaan ---------- */
+.brand-mark img { display: block; width: auto; height: 24px; }
+.side .brand-mark img { height: 25px; }
+.auth-logo img { display: block; width: auto; height: 30px; }
+.auth-logo.sm img { height: 24px; }
+.qr-org img { height: 20px; width: auto; vertical-align: -5px; margin-right: 6px; }
+.report-brand { display: flex; align-items: center; gap: 1rem; }
+.report-logo { height: 56px; width: auto; flex: none; }
+@media (max-width: 560px) { .report-logo { height: 44px; } }

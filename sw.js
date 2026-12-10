@@ -10,7 +10,7 @@
 //
 // Setiap rilis: naikkan VERSION supaya semua HP mengambil file terbaru.
 // =====================================================
-const VERSION = "ptai-v8.4.0";
+const VERSION = "ptai-v8.5.0";
 
 const PRECACHE = [
   "./",
@@ -31,6 +31,7 @@ const PRECACHE = [
   "assets/img/icon.svg",
   "assets/img/icon-192.png",
   "assets/img/badge-96.png",
+  "assets/img/logo-mark.png",
   "assets/img/kantor-sm.jpg",
   "pekerja/darurat.html",
   "pekerja/b3.html",

@@ -214,7 +214,7 @@
         $("sheet").innerHTML = sel.map((e) => {
           const url = new URL(`../pekerja/inspeksi.html?kode=${encodeURIComponent(e.code)}&jenis=${e.kind}`, location.href).href;
           return `<div class="qr-card inspect">
-            <div class="qr-org">PT AI Energi Nusantara</div>
+            <div class="qr-org"><img src="../assets/img/logo-mark.png" alt="">PT AI Energi Nusantara</div>
             <div class="qr-big">Inspeksi ${esc(K3.EQUIP_KIND[e.kind]?.label || "peralatan")}</div>
             <div class="qr-code">${qrSvg(url)}</div>
             <div class="qr-place"><b>${esc(e.code)}</b><br>${esc(e.name)}${e.location ? `<br><span>${esc(e.location)}</span>` : ""}</div>
